@@ -6,3 +6,4 @@ data/
 recordings/
 .pytest_cache/
 backups/
+.claude/

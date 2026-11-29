@@ -55,7 +55,11 @@
   {% if r.slot_datetime and r.stage == 'slot_booked' %}<p class="small" style="margin:10px 0 0">Slot: <strong>{{ fmt_datetime(r.slot_datetime) }}</strong>, {{ r.slot_place }}</p>{% endif %}
   {% if r.tracking_number %}<p class="small" style="margin:6px 0 0">Speed post tracking: {{ r.tracking_number }}</p>{% endif %}
 
-  {% if info.next %}
+  {% if r.card_status == 'at_office' %}
+  <div class="inline-form" style="margin-top:16px;align-items:center">
+    <a class="btn" href="/register?sel={{ r.id }}#detail">Card is at our office — hand over in Register</a>
+  </div>
+  {% elif info.next %}
   <form method="post" action="/requests/{{ r.id }}/stage" class="inline-form" style="margin-top:16px">
     <input type="hidden" name="stage" value="{{ info.next }}">
     {% if info.next == 'slot_booked' %}

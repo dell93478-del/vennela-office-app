@@ -56,7 +56,7 @@ def main() -> None:
     out.write_text("Demo logins (local only — do not share)\n"
                    f"owner@vennela.local  {pw_owner}   (role: owner)\n"
                    f"dell@vennela.local   {pw_builder}   (role: builder)\n", encoding="utf-8")
-    save_biz(db, {"owner_phone": "+919000000099", "owner_name": get_settings().owner_name})
+    save_biz(db, {"owner_phone": "+919000000099"})  # demo owner alert number (fake)
     db.commit()
 
     # ---------------- offices + services

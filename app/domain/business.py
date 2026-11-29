@@ -34,6 +34,8 @@ def get_biz(db: Session) -> Biz:
     values["card_ready_auto"] = "on"
     for row in db.query(AppSetting).filter(AppSetting.key.in_(SETTING_KEYS)).all():
         values[row.key] = row.value
+    if not values["owner_name"].strip():
+        values["owner_name"] = "Owner"  # placeholder until set in Settings (Today shows a reminder)
     return Biz(**values)
 
 

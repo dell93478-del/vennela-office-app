@@ -4,7 +4,7 @@
 <header class="page-head">
   <div>
     <div class="eyebrow">{{ now.strftime('%A') }}, {{ now.day }} {{ now.strftime('%B') }}</div>
-    <h1>{{ greeting }}, {{ biz.owner_name }}</h1>
+    <h1>{{ greeting }}{% if biz.owner_name and biz.owner_name != 'Owner' %}, {{ biz.owner_name }}{% endif %}</h1>
   </div>
   <div class="inline-form" style="flex:0 1 460px;align-items:flex-end">
     <form method="get" action="/customers" class="search" role="search" style="flex:1 1 240px">
@@ -15,6 +15,10 @@
     <a class="btn" href="?new=1#new-entry">+ New entry</a>
   </div>
 </header>
+
+{% if biz.owner_name == 'Owner' or not biz.owner_phone %}
+<div class="flash warn">Set your name{{ ' and WhatsApp number' if not biz.owner_phone }} in <a href="/settings">Settings</a> — Ravi says your name to callers and alerts go to your WhatsApp.</div>
+{% endif %}
 
 <section class="stats" aria-label="Summary">
   <div class="stat"><div class="label">Calls today</div><div class="value">{{ calls_today|length }}</div>
@@ -74,12 +78,12 @@
       {% else %}<p class="muted">Nothing to review.</p>{% endfor %}
     </div>
     {% if new_reqs %}
-    <h3 style="margin-top:16px">Waiting for documents</h3>
+    <h3 style="margin-top:16px">New this fortnight (not started)</h3>
     {% for r in new_reqs %}
     {% set p = doc_progress(r) %}
     <a class="linkrow" href="/customers/{{ r.customer_id }}#req-{{ r.id }}">
       <span><strong>{{ r.customer.name }}</strong> · {{ SERVICE_LABELS[r.service] }}<br>
-        <span class="small muted">{% if r.vehicle_number or r.application_number %}{{ ref(r) }} · {% endif %}{{ p[0] }} of {{ p[1] }} documents</span></span>
+        <span class="small muted">{% if r.vehicle_number or r.application_number %}{{ ref(r) }} · {% endif %}{% if p[1] == 0 %}no document list{% elif p[0] >= p[1] %}all documents in — ready to apply{% else %}{{ p[0] }} of {{ p[1] }} documents{% endif %}</span></span>
       <span class="open">Open</span>
     </a>
     {% endfor %}
