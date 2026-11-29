@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Ravi's Brain v{{ v.version }}{% endblock %}
+{% block content %}
+<header class="page-head">
+  <div><div class="eyebrow"><a href="/brain">Ravi's Brain</a> · version</div><h1>v{{ v.version }}</h1>
+    <div class="small muted">{{ fmt_datetime(v.created_at) }} · {{ v.author }} · {{ v.note or 'No note' }} · {{ humanize(v.push_result or '') }}</div></div>
+  <form method="post" action="/brain/versions/{{ v.id }}/restore"><button class="btn outline">Restore this version</button></form>
+</header>
+<section class="card">
+  <h2>What changed{% if prev %} since v{{ prev.version }}{% endif %}</h2>
+  <pre class="prompt diff">{% for line in diff.splitlines() %}<span class="{{ 'add' if line.startswith('+') and not line.startswith('+++') else 'del' if line.startswith('-') and not line.startswith('---') }}">{{ line }}</span>
+{% else %}No changes in the prompt.{% endfor %}</pre>
+</section>
+<section class="card"><h2>Full prompt</h2><pre class="prompt">{{ v.prompt_text }}</pre></section>
+{% endblock %}

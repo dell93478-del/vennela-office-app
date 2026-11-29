@@ -1,0 +1,5 @@
+<ol class="timeline">
+  {% for h in history[:30] %}
+  <li><div class="when">{{ short_when(h.at) }} · {{ h.kind }}</div>{{ h.text }}{% if h.link %} <a href="{{ h.link }}">{{ h.link_text }}</a>{% endif %}</li>
+  {% else %}<li class="muted">Nothing yet.</li>{% endfor %}
+</ol>

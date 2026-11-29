@@ -1,0 +1,165 @@
+{% extends "base.html" %}
+{% block title %}Ravi's Brain{% endblock %}
+{% block content %}
+<header class="page-head">
+  <div><div class="eyebrow">What Ravi says on calls</div><h1>Ravi's Brain</h1></div>
+  <form method="post" action="/brain/publish" class="inline-form" style="align-items:center">
+    {% if problems %}<span class="small" style="color:var(--orange)">{{ problems|length }} thing{{ 's' if problems|length != 1 }} to fix first</span>
+    {% elif unpublished %}<span class="small" style="color:var(--orange)">Changes not yet sent to Ravi</span>
+    {% else %}<span class="small" style="color:var(--teal)">Ravi is up to date (v{{ versions[0].version }})</span>{% endif %}
+    <input name="note" placeholder="What changed? (optional)" style="flex:0 1 220px">
+    <button class="btn big" {{ 'disabled' if problems }}>Update Ravi</button>
+  </form>
+</header>
+
+{% if problems %}
+<div class="flash warn"><strong>Before Ravi can be updated:</strong>
+  <ul style="margin:6px 0 0;padding-left:18px">{% for p in problems[:8] %}<li>{{ p }}</li>{% endfor %}</ul></div>
+{% endif %}
+
+{% if published %}
+<section class="card" style="border-color:var(--teal-line)">
+  <div class="card-head"><h2>Version {{ published.version }} saved</h2>
+    <span class="small muted">{{ 'Sent to the voice platform.' if published.push_result == 'pushed' else 'Copy these into the voice platform (no API connected).' }}</span></div>
+  <div class="inline-form">
+    <button type="button" class="btn" data-copy="prompt-text">Copy prompt</button>
+    <button type="button" class="btn outline" data-copy="greeting-text">Copy greeting</button>
+    <span class="small muted" id="copy-status" role="status"></span>
+  </div>
+  <textarea id="prompt-text" class="sr-only" readonly>{{ published.prompt_text }}</textarea>
+  <textarea id="greeting-text" class="sr-only" readonly>Telugu: {{ published.content.greeting.te }}
+Hindi: {{ published.content.greeting.hi }}
+English: {{ published.content.greeting.en }}</textarea>
+  <details class="more"><summary>Show prompt ({{ published.prompt_text|length }} characters)</summary><pre class="prompt">{{ published.prompt_text }}</pre></details>
+</section>
+{% endif %}
+{% if too_long %}<div class="flash warn">The prompt is {{ prompt_len }} characters — it may be over the voice platform's limit. Shorten long FAQ answers.</div>{% endif %}
+
+<div class="row">
+  <div class="col-main">
+    <section class="card" id="greeting">
+      <h2 style="margin-bottom:4px">Greeting</h2>
+      <p class="small muted" style="margin:0 0 12px">The first thing callers hear. Must say Ravi is an AI and the call is recorded.</p>
+      <form method="post" action="/brain/greeting" style="display:flex;flex-direction:column;gap:10px">
+        <label class="field">Telugu (starts here)<textarea name="te" rows="3" lang="te">{{ draft.greeting.te }}</textarea></label>
+        <label class="field">Hindi<textarea name="hi" rows="3" lang="hi">{{ draft.greeting.hi }}</textarea></label>
+        <label class="field">English<textarea name="en" rows="2" lang="en">{{ draft.greeting.en }}</textarea></label>
+        {% for w in greeting_warnings %}<div class="warnbox">{{ w }}</div>{% endfor %}
+        <div><button class="btn outline">Save greeting</button></div>
+      </form>
+    </section>
+
+    <section class="card" id="services">
+      <h2>Services: what Ravi explains</h2>
+      <div class="seg" role="tablist" aria-label="Service" style="margin-bottom:14px">
+        {% for s in services %}<a role="tab" href="?svc={{ s }}#services" class="{{ 'on' if s == svc }}" aria-selected="{{ 'true' if s == svc else 'false' }}">{{ SERVICE_LABELS[s] }}</a>{% endfor %}
+      </div>
+      <form method="post" action="/brain/service/{{ svc }}" style="display:flex;flex-direction:column;gap:14px">
+        <div class="two">
+          <label class="field">Documents the customer needs <span class="hint" style="font-weight:400">One per line. Order = order on WhatsApp.</span>
+            <textarea name="documents" rows="7">{{ current.documents|join('\n') }}</textarea></label>
+          <div style="display:flex;flex-direction:column;gap:10px">
+            <label class="field">How long it usually takes<input name="typical_time" value="{{ current.typical_time }}" placeholder="e.g. 3 to 4 weeks — leave empty if unsure"></label>
+            <label class="field">How Ravi explains the process<textarea name="process" rows="4">{{ current.process }}</textarea></label>
+            <div class="warnbox">Check with the RTO before saving. Ravi repeats this. Write {owner} for your name.</div>
+          </div>
+        </div>
+        <details class="more" {{ 'open' if current.stage_times or current.stale_days }}>
+          <summary>Time per stage and when to follow up</summary>
+          <div class="table-wrap"><table class="stage-table">
+            <tr><th>After this stage</th><th>Next step usually takes</th><th>Call me if no update after (days)</th></tr>
+            {% for s in stages %}<tr><td>{{ stage_label(svc, s) }}</td>
+              <td><input name="time_{{ s }}" value="{{ current.stage_times.get(s, '') }}" placeholder="e.g. 7 to 10 days"></td>
+              <td><input name="stale_{{ s }}" value="{{ current.stale_days.get(s, '') }}" inputmode="numeric" placeholder="{{ draft.rules.stale_default_days or '' }}" style="max-width:110px"></td></tr>{% endfor %}
+          </table></div>
+          <div class="hint">Empty time = Ravi says nothing about timing. Empty days = the default ({{ draft.rules.stale_default_days or 'none' }}).</div>
+        </details>
+        <label class="small" style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="confirmed" {{ 'checked' if current.confirmed }} style="width:auto;min-height:auto"> I checked this list for Telangana {% if not current.confirmed %}<span class="pill received">Draft – please confirm</span>{% endif %}</label>
+        <div><button class="btn outline">Save {{ SERVICE_LABELS[svc] }}</button></div>
+      </form>
+    </section>
+
+    <section class="card" id="faq">
+      <div class="card-head"><h2>Questions customers ask</h2></div>
+      <div class="list" style="font-size:14px">
+        {% for f in draft.faq %}
+        <details class="faq">
+          <summary style="cursor:pointer;list-style:none"><div class="q">{{ f.q }}</div><div class="a">{{ f.a|replace('{owner}', biz.owner_name) }}</div></summary>
+          <form method="post" action="/brain/faq" style="display:flex;flex-direction:column;gap:8px;margin-top:10px">
+            <input type="hidden" name="index" value="{{ loop.index0 }}">
+            <input name="q" value="{{ f.q }}" required><textarea name="a" rows="3" required>{{ f.a }}</textarea>
+            <div class="inline-form"><button class="btn outline small">Save</button>
+              <button class="btn outline small" formaction="/brain/faq/{{ loop.index0 }}/delete" formnovalidate>Delete</button></div>
+          </form>
+        </details>
+        {% else %}<p class="muted small">No questions yet.</p>{% endfor %}
+      </div>
+      <details class="more" style="margin-top:8px"><summary>+ Add question</summary>
+        <form method="post" action="/brain/faq" style="display:flex;flex-direction:column;gap:8px">
+          <input name="q" placeholder="Question, as customers ask it" required>
+          <textarea name="a" rows="3" placeholder="Your answer — Ravi says this" required></textarea>
+          <div><button class="btn outline">Add question</button></div>
+        </form></details>
+    </section>
+  </div>
+
+  <aside class="col-side">
+    <section class="card" id="notices">
+      <h2 style="font-size:17px">Notices for callers</h2>
+      <div class="list">
+        {% for n in notices %}
+        {% set active = (not n.active_from or n.active_from <= today) and (not n.active_until or n.active_until >= today) %}
+        <div class="notice" style="{{ '' if active else 'opacity:.6' }}">{{ n.text_en or n.text_te or n.text_hi }}
+          <div class="tiny muted" style="margin-top:4px">{% if n.active_until %}Until {{ day_month(n.active_until) }}{% else %}No end date{% endif %}{% if not active %} · not active today{% endif %}</div>
+          <form method="post" action="/brain/notices/{{ n.id }}/delete"><button class="linkbtn tiny" style="font-weight:500">Remove</button></form>
+        </div>
+        {% else %}<p class="muted small" style="margin:0">No notices.</p>{% endfor %}
+      </div>
+      <details class="more"><summary>+ Add notice</summary>
+        <form method="post" action="/brain/notices" style="display:flex;flex-direction:column;gap:8px">
+          <label class="field">English<input name="text_en" placeholder="RTO server slow this week…"></label>
+          <label class="field">Telugu<input name="text_te" lang="te"></label>
+          <label class="field">Hindi<input name="text_hi" lang="hi"></label>
+          <div class="two"><label class="field">From<input type="date" name="active_from" value="{{ today }}"></label>
+            <label class="field">Until<input type="date" name="active_until"></label></div>
+          <div><button class="btn outline">Add notice</button></div>
+        </form></details>
+    </section>
+
+    <section class="card" id="office" style="font-size:14px">
+      <h2 style="font-size:17px">Office</h2>
+      <form method="post" action="/brain/office" style="display:flex;flex-direction:column;gap:8px">
+        <label class="field">Address<input name="address" value="{{ draft.office.address }}"></label>
+        <label class="field">Timings<input name="timings" value="{{ draft.office.timings }}" placeholder="e.g. Mon–Sat · 10 AM – 7 PM"></label>
+        <label class="field">Holidays<input name="holidays" value="{{ draft.office.holidays }}" placeholder="e.g. 25 Dec"></label>
+        <div class="two"><label class="field">DL test after LL (days)<input name="dl_min_days_after_ll" value="{{ draft.rules.dl_min_days_after_ll or '' }}" inputmode="numeric"></label>
+          <label class="field">Follow up after (days)<input name="stale_default_days" value="{{ draft.rules.stale_default_days or '' }}" inputmode="numeric"></label></div>
+        <div><button class="btn outline">Save office</button></div>
+      </form>
+    </section>
+
+    <section class="card grey locked">
+      <h2 style="font-size:17px;margin-bottom:8px">Safety rules (locked)</h2>
+      {% for r in locked %}<div>{{ r }}</div>{% endfor %}
+    </section>
+
+    <section class="card" style="font-size:14px">
+      <h2 style="font-size:17px">Versions</h2>
+      <div class="list" style="gap:8px">
+        {% for v in versions %}
+        <div class="version"><span><a href="/brain/versions/{{ v.id }}"><strong>v{{ v.version }}</strong></a> · {{ v.note or 'No note' }} · {{ v.author }}</span><span class="muted" style="white-space:nowrap">{{ short_when(v.created_at) }}</span></div>
+        {% else %}<p class="muted small" style="margin:0">Not sent to Ravi yet.</p>{% endfor %}
+      </div>
+      <div class="tiny muted" style="margin-top:8px">Open a version to see what changed or restore it.</div>
+    </section>
+  </aside>
+</div>
+<script>
+document.querySelectorAll('[data-copy]').forEach(function (b) {
+  b.addEventListener('click', function () {
+    var t = document.getElementById(b.dataset.copy).value, s = document.getElementById('copy-status');
+    navigator.clipboard.writeText(t).then(function () { s.textContent = 'Copied.'; }, function () { s.textContent = 'Copy failed — use “Show prompt” and copy by hand.'; });
+  });
+});
+</script>
+{% endblock %}

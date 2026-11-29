@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ravi's Brain</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Noto+Sans+Telugu:wght@400;600&amp;family=Noto+Sans+Devanagari:wght@400;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;font-family:Inter,'Noto Sans Telugu','Noto Sans Devanagari',system-ui,sans-serif;color:#16201E;background:#F4F6F5}
+a{color:#0B6B64}a:hover{color:#084F4A}
+</style>
+</helmet>
+<div style="min-height: 100vh; display: flex; flex-wrap: wrap; align-items: stretch; background: #F4F6F5">
+  <nav aria-label="Main" style="flex: 1 1 210px; background: #10302D; color: #FFFFFF; padding: 24px 16px; box-sizing: border-box; display: flex; flex-direction: column; gap: 6px">
+    <div style="font-weight: 700; font-size: 18px; padding: 0 12px 4px">Vennela Associates</div>
+    <div style="font-size: 12px; color: #B9D3CF; padding: 0 12px 18px">RTA works &amp; insurance · Karmanghat</div>
+    <a href="Main.dc.html" style="color: #FFFFFF; text-decoration: none; padding: 12px; border-radius: 8px; font-size: 15px">Today</a>
+    <a href="Brain.dc.html" style="color: #10302D; background: #FFFFFF; text-decoration: none; padding: 12px; border-radius: 8px; font-weight: 600; font-size: 15px">Ravi's Brain</a>
+    <a href="Customer.dc.html" style="color: #FFFFFF; text-decoration: none; padding: 12px; border-radius: 8px; font-size: 15px">Customers &amp; documents</a>
+    <a href="Calls.dc.html" style="color: #FFFFFF; text-decoration: none; padding: 12px; border-radius: 8px; font-size: 15px">Calls</a>
+    <a href="Activity.dc.html" style="color: #FFFFFF; text-decoration: none; padding: 12px; border-radius: 8px; font-size: 15px">Register</a>
+  </nav>
+  <main style="flex: 999 1 560px; min-width: 0; padding: 28px 32px 40px; box-sizing: border-box; display: flex; flex-direction: column; gap: 20px">
+    <header style="display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-end; justify-content: space-between">
+      <div>
+        <div style="font-size: 13px; color: #5B6764">What Ravi says on calls · Sample data</div>
+        <h1 style="margin: 4px 0 0; font-size: 28px">Ravi's Brain</h1>
+      </div>
+      <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap">
+        <span style="font-size: 13px; color: {{statusColor}}">{{statusText}}</span>
+        <button type="button" onClick="{{publish}}" style="font: inherit; font-weight: 600; font-size: 15px; min-height: 44px; padding: 0 20px; border-radius: 8px; border: 0; background: #0B6B64; color: #FFFFFF; cursor: pointer">Update Ravi</button>
+      </div>
+    </header>
+
+    <div style="display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start">
+      <div style="flex: 999 1 520px; min-width: 0; display: flex; flex-direction: column; gap: 20px">
+
+        <section style="background: #FFFFFF; border: 1px solid #E2E6E4; border-radius: 12px; padding: 18px 20px">
+          <h2 style="margin: 0 0 4px; font-size: 18px">Greeting</h2>
+          <p style="margin: 0 0 12px; font-size: 13px; color: #5B6764">The first thing callers hear. Must say Ravi is an AI and the call is recorded.</p>
+          <div style="display: flex; flex-direction: column; gap: 10px">
+            <label style="font-size: 13px; font-weight: 600">Telugu (starts here)
+              <textarea rows="2" style="display: block; width: 100%; box-sizing: border-box; margin-top: 4px; font: inherit; font-size: 15px; font-weight: 400; padding: 10px; border: 1px solid #CBD3D0; border-radius: 8px">నమస్కారం, వెన్నెల అసోసియేట్స్ కి కాల్ చేసినందుకు ధన్యవాదాలు. నేను రవి, AI అసిస్టెంట్‌ని. ఈ కాల్ రికార్డ్ అవుతుంది. మీకు ఎలా సహాయం చేయగలను?</textarea>
+            </label>
+            <label style="font-size: 13px; font-weight: 600">Hindi
+              <textarea rows="2" style="display: block; width: 100%; box-sizing: border-box; margin-top: 4px; font: inherit; font-size: 15px; font-weight: 400; padding: 10px; border: 1px solid #CBD3D0; border-radius: 8px">नमस्ते, वेन्नेला एसोसिएट्स को कॉल करने के लिए धन्यवाद। मैं रवि हूँ, एक AI असिस्टेंट। यह कॉल रिकॉर्ड हो रही है।</textarea>
+            </label>
+            <label style="font-size: 13px; font-weight: 600">English
+              <textarea rows="2" style="display: block; width: 100%; box-sizing: border-box; margin-top: 4px; font: inherit; font-size: 15px; font-weight: 400; padding: 10px; border: 1px solid #CBD3D0; border-radius: 8px">Hello, thank you for calling Vennela Associates. I'm Ravi, an AI assistant. This call is recorded. How can I help you?</textarea>
+            </label>
+          </div>
+        </section>
+
+        <section style="background: #FFFFFF; border: 1px solid #E2E6E4; border-radius: 12px; padding: 18px 20px">
+          <h2 style="margin: 0 0 12px; font-size: 18px">Services: what Ravi explains</h2>
+          <div role="tablist" aria-label="Service" style="display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px">
+            <sc-for list="{{services}}" as="s" hint-placeholder-count="5">
+              <button type="button" role="tab" aria-selected="{{s.selected}}" onClick="{{s.pick}}" style="font: inherit; font-size: 14px; min-height: 40px; padding: 0 14px; border-radius: 999px; border: 1px solid {{s.border}}; background: {{s.bg}}; color: {{s.color}}; cursor: pointer">{{s.label}}</button>
+            </sc-for>
+          </div>
+          <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px">
+            <div>
+              <div style="font-size: 13px; font-weight: 600; margin-bottom: 6px">Documents the customer needs</div>
+              <ul style="margin: 0; padding-left: 18px; font-size: 14px; line-height: 1.7">
+                <sc-for list="{{current.docs}}" as="d" hint-placeholder-count="4"><li>{{d}}</li></sc-for>
+              </ul>
+              <button type="button" style="font: inherit; font-size: 13px; margin-top: 8px; min-height: 36px; padding: 0 12px; border-radius: 8px; border: 1px dashed #9AA7A3; background: #FFFFFF; color: #0B6B64; cursor: pointer">+ Add document</button>
+            </div>
+            <div style="display: flex; flex-direction: column; gap: 10px">
+              <label style="font-size: 13px; font-weight: 600">How long it usually takes
+                <input value="{{current.time}}" style="display: block; width: 100%; box-sizing: border-box; margin-top: 4px; font: inherit; font-size: 14px; font-weight: 400; padding: 9px 10px; border: 1px solid #CBD3D0; border-radius: 8px">
+              </label>
+              <label style="font-size: 13px; font-weight: 600">How Ravi explains the process
+                <textarea rows="4" style="display: block; width: 100%; box-sizing: border-box; margin-top: 4px; font: inherit; font-size: 14px; font-weight: 400; padding: 9px 10px; border: 1px solid #CBD3D0; border-radius: 8px">{{current.process}}</textarea>
+              </label>
+              <div style="font-size: 12px; color: #8A3108; background: #FDEDE4; border-radius: 8px; padding: 8px 10px">Check with the RTO before saving. Ravi repeats this exactly.</div>
+            </div>
+          </div>
+        </section>
+
+        <section style="background: #FFFFFF; border: 1px solid #E2E6E4; border-radius: 12px; padding: 18px 20px">
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; gap: 10px"><h2 style="margin: 0; font-size: 18px">Questions customers ask</h2><button type="button" style="font: inherit; font-size: 14px; font-weight: 600; min-height: 40px; padding: 0 14px; border-radius: 8px; border: 1px solid #0B6B64; background: #FFFFFF; color: #0B6B64; cursor: pointer">+ Add question</button></div>
+          <div style="display: flex; flex-direction: column; gap: 10px; font-size: 14px">
+            <div style="border: 1px solid #E2E6E4; border-radius: 10px; padding: 12px"><div style="font-weight: 600">How long does the licence card take to come?</div><div style="color: #3E4A47; margin-top: 4px">After the test is approved, the card is printed and sent by speed post. It usually arrives in [X weeks]. If not received after [X], we follow up with the RTO.</div></div>
+            <div style="border: 1px solid #E2E6E4; border-radius: 10px; padding: 12px"><div style="font-weight: 600">Can I do RC transfer if there is a bank loan?</div><div style="color: #3E4A47; margin-top: 4px">First the loan must be closed and the bank's NOC and Form 35 taken. Then we remove the loan from the RC and do the transfer.</div></div>
+            <div style="border: 1px solid #E2E6E4; border-radius: 10px; padding: 12px"><div style="font-weight: 600">What are your charges?</div><div style="color: #3E4A47; margin-top: 4px">Ravi does not quote fees. "[OWNER NAME] will tell you the exact charges when he calls you."</div></div>
+          </div>
+        </section>
+      </div>
+
+      <aside style="flex: 1 1 260px; min-width: 0; display: flex; flex-direction: column; gap: 20px">
+        <section style="background: #FFFFFF; border: 1px solid #E2E6E4; border-radius: 12px; padding: 18px 20px">
+          <h2 style="margin: 0 0 10px; font-size: 17px">Notices for callers</h2>
+          <div style="font-size: 14px; padding: 10px; border-radius: 8px; background: #FFF6DB; border: 1px solid #EBD58F">RTO server slow this week. Slots may take 1–2 extra days.<div style="font-size: 12px; color: #5B6764; margin-top: 4px">Until 5 Dec</div></div>
+          <button type="button" style="font: inherit; font-size: 13px; margin-top: 10px; min-height: 36px; padding: 0 12px; border-radius: 8px; border: 1px dashed #9AA7A3; background: #FFFFFF; color: #0B6B64; cursor: pointer">+ Add notice</button>
+        </section>
+        <section style="background: #FFFFFF; border: 1px solid #E2E6E4; border-radius: 12px; padding: 18px 20px; font-size: 14px">
+          <h2 style="margin: 0 0 10px; font-size: 17px">Office</h2>
+          <div>Karmanghat, Hyderabad</div>
+          <div style="color: #5B6764">Mon–Sat · 10 AM – 7 PM</div>
+          <div style="color: #5B6764">Holiday: 25 Dec</div>
+        </section>
+        <section style="background: #F0F3F2; border: 1px solid #E2E6E4; border-radius: 12px; padding: 18px 20px; font-size: 13px; line-height: 1.6">
+          <h2 style="margin: 0 0 8px; font-size: 17px">Safety rules (locked)</h2>
+          <div>Never asks for OTP, Aadhaar, bank or UPI details</div>
+          <div>Never takes payment or quotes fees</div>
+          <div>Never promises a slot date you didn't enter</div>
+          <div>Never guesses a status: calls you back instead</div>
+        </section>
+        <section style="background: #FFFFFF; border: 1px solid #E2E6E4; border-radius: 12px; padding: 18px 20px; font-size: 14px">
+          <h2 style="margin: 0 0 10px; font-size: 17px">Versions</h2>
+          <div style="display: flex; flex-direction: column; gap: 8px">
+            <sc-for list="{{versions}}" as="v" hint-placeholder-count="3"><div style="display: flex; justify-content: space-between; gap: 8px"><span><strong>{{v.name}}</strong> · {{v.note}}</span><span style="color: #5B6764; white-space: nowrap">{{v.when}}</span></div></sc-for>
+          </div>
+          <div style="font-size: 12px; color: #5B6764; margin-top: 8px">Any old version can be restored.</div>
+        </section>
+      </aside>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":1300}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { svc: 'rc', published: false }; }
+  renderVals() {
+    const data = {
+      ll: { label: 'Learner licence', docs: ['Form 2', 'Age proof', 'Address proof', 'Passport photos'], time: 'Test slot in [X] days', process: 'We apply online, book your LL test slot and send you the date on WhatsApp. Bring original documents on the test day.' },
+      dl: { label: 'Driving licence', docs: ['Valid learner licence (30+ days old)', 'Form 1 and Form 2', 'Age and address proof'], time: 'Card by post in [X] weeks after passing', process: 'After 30 days of LL we book your driving test. Once you pass, the card is printed and sent by speed post.' },
+      rc: { label: 'RC transfer', docs: ['Form 29 and Form 30 (signed)', 'Original RC', 'Valid insurance', 'Valid PUC', 'PAN of buyer and seller', 'Bank NOC if there was a loan'], time: 'About [X] weeks', process: 'Seller and buyer sign the forms. We apply online, book the slot and track it until the new RC is posted to the buyer.' },
+      ch: { label: 'Challan', docs: ['Vehicle number or challan number'], time: 'Same day', process: 'We check the challan amount and tell you. Payment is done by [OWNER NAME].' },
+      ins: { label: 'Insurance', docs: ['Old policy (if renewal)', 'RC copy'], time: 'Same day', process: 'We compare plans and send you options on WhatsApp.' }
+    };
+    const services = Object.keys(data).map((k) => {
+      const on = this.state.svc === k;
+      return { label: data[k].label, selected: on ? 'true' : 'false', bg: on ? '#0B6B64' : '#FFFFFF', color: on ? '#FFFFFF' : '#16201E', border: on ? '#0B6B64' : '#CBD3D0', pick: () => this.setState({ svc: k }) };
+    });
+    const p = this.state.published;
+    return {
+      services,
+      current: data[this.state.svc],
+      publish: () => this.setState({ published: true }),
+      statusText: p ? 'Ravi updated just now (v8)' : 'Unsaved changes',
+      statusColor: p ? '#0B6B64' : '#8A3108',
+      versions: [
+        ...(p ? [{ name: 'v8', note: 'Today, by you', when: 'now' }] : []),
+        { name: 'v7', note: 'Added server-slow notice', when: '27 Nov' },
+        { name: 'v6', note: 'RC transfer documents', when: '24 Nov' },
+        { name: 'v5', note: 'New greeting', when: '20 Nov' }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>

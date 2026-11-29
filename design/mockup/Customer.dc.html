@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Customer and documents</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Noto+Sans+Telugu:wght@400;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;font-family:Inter,'Noto Sans Telugu',system-ui,sans-serif;color:#16201E;background:#F4F6F5}
+a{color:#0B6B64}a:hover{color:#084F4A}
+</style>
+</helmet>
+<div style="min-height: 100vh; display: flex; flex-wrap: wrap; align-items: stretch; background: #F4F6F5">
+  <nav aria-label="Main" style="flex: 1 1 210px; background: #10302D; color: #FFFFFF; padding: 24px 16px; box-sizing: border-box; display: flex; flex-direction: column; gap: 6px">
+    <div style="font-weight: 700; font-size: 18px; padding: 0 12px 4px">Vennela Associates</div>
+    <div style="font-size: 12px; color: #B9D3CF; padding: 0 12px 18px">RTA works &amp; insurance · Karmanghat</div>
+    <a href="Main.dc.html" style="color: #FFFFFF; text-decoration: none; padding: 12px; border-radius: 8px; font-size: 15px">Today</a>
+    <a href="Brain.dc.html" style="color: #FFFFFF; text-decoration: none; padding: 12px; border-radius: 8px; font-size: 15px">Ravi's Brain</a>
+    <a href="Customer.dc.html" style="color: #10302D; background: #FFFFFF; text-decoration: none; padding: 12px; border-radius: 8px; font-weight: 600; font-size: 15px">Customers &amp; documents</a>
+    <a href="Calls.dc.html" style="color: #FFFFFF; text-decoration: none; padding: 12px; border-radius: 8px; font-size: 15px">Calls</a>
+    <a href="Activity.dc.html" style="color: #FFFFFF; text-decoration: none; padding: 12px; border-radius: 8px; font-size: 15px">Register</a>
+  </nav>
+  <main style="flex: 999 1 560px; min-width: 0; padding: 28px 32px 40px; box-sizing: border-box; display: flex; flex-direction: column; gap: 20px">
+    <header style="background: #FFFFFF; border: 1px solid #E2E6E4; border-radius: 12px; padding: 18px 20px; display: flex; flex-wrap: wrap; gap: 16px; justify-content: space-between; align-items: center">
+      <div>
+        <div style="font-size: 13px; color: #5B6764">Customer since Oct 2025 · Sample data</div>
+        <h1 style="margin: 4px 0 2px; font-size: 26px">Suresh Kumar</h1>
+        <div style="font-size: 14px; color: #3E4A47">98xxx xx552 · Speaks Telugu · 3 requests · 5 calls</div>
+      </div>
+      <div style="display: flex; gap: 10px; flex-wrap: wrap">
+        <a href="tel:+910000000000" style="display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border-radius: 8px; background: #0B6B64; color: #FFFFFF; text-decoration: none; font-weight: 600; font-size: 14px">Call</a>
+        <button type="button" style="font: inherit; font-size: 14px; font-weight: 600; min-height: 44px; padding: 0 16px; border-radius: 8px; border: 1px solid #0B6B64; background: #FFFFFF; color: #0B6B64; cursor: pointer">WhatsApp</button>
+      </div>
+    </header>
+
+    <section style="background: #FFFFFF; border: 1px solid #E2E6E4; border-radius: 12px; padding: 18px 20px">
+      <div style="display: flex; flex-wrap: wrap; gap: 10px; justify-content: space-between; align-items: baseline">
+        <h2 style="margin: 0; font-size: 18px">RC transfer · TS07 EK 4521</h2>
+        <span style="font-size: 13px; color: #5B6764">Seller: Suresh Kumar → Buyer: Naveen Goud</span>
+      </div>
+      <ol aria-label="Stages" style="list-style: none; margin: 16px 0 0; padding: 0; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px">
+        <sc-for list="{{stages}}" as="s" hint-placeholder-count="7">
+          <li style="text-align: center; font-size: 12px; line-height: 1.3; padding: 8px 4px; border-radius: 8px; background: {{s.bg}}; color: {{s.color}}; font-weight: {{s.weight}}">{{s.label}}</li>
+        </sc-for>
+      </ol>
+      <div style="display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; margin-top: 16px">
+        <label style="font-size: 13px; font-weight: 600">Slot date &amp; time
+          <input type="datetime-local" style="display: block; margin-top: 4px; font: inherit; font-size: 14px; padding: 9px 10px; border: 1px solid #CBD3D0; border-radius: 8px">
+        </label>
+        <label style="font-size: 13px; font-weight: 600">RTO office
+          <input value="Uppal RTA" style="display: block; margin-top: 4px; font: inherit; font-size: 14px; font-weight: 400; padding: 9px 10px; border: 1px solid #CBD3D0; border-radius: 8px">
+        </label>
+        <button type="button" onClick="{{advance}}" style="font: inherit; font-size: 14px; font-weight: 600; min-height: 44px; padding: 0 16px; border-radius: 8px; border: 0; background: #0B6B64; color: #FFFFFF; cursor: pointer">Move to “{{nextLabel}}”</button>
+      </div>
+      <div style="font-size: 12px; color: #5B6764; margin-top: 8px">Customer gets a WhatsApp message automatically when the stage changes.</div>
+    </section>
+
+    <div style="display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start">
+      <section style="flex: 999 1 460px; min-width: 0; background: #FFFFFF; border: 1px solid #E2E6E4; border-radius: 12px; padding: 18px 20px">
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 6px">
+          <h2 style="margin: 0; font-size: 18px">Document vault</h2>
+          <button type="button" style="font: inherit; font-size: 14px; font-weight: 600; min-height: 40px; padding: 0 14px; border-radius: 8px; border: 1px solid #0B6B64; background: #FFFFFF; color: #0B6B64; cursor: pointer">Upload</button>
+        </div>
+        <div style="font-size: 13px; color: #5B6764; margin-bottom: 12px">{{receivedCount}} of 6 received · Tap a status to change it</div>
+        <div style="display: flex; flex-direction: column; gap: 8px">
+          <sc-for list="{{docs}}" as="d" hint-placeholder-count="6">
+            <div style="display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 10px 12px; border: 1px solid #E2E6E4; border-radius: 10px">
+              <div style="flex: 1 1 200px; min-width: 0">
+                <div style="font-weight: 600; font-size: 14px">{{d.name}}</div>
+                <div style="font-size: 12px; color: #5B6764">{{d.meta}}</div>
+              </div>
+              <button type="button" onClick="{{d.cycle}}" style="font: inherit; font-size: 13px; font-weight: 600; min-height: 36px; padding: 0 12px; border-radius: 999px; border: 1px solid {{d.border}}; background: {{d.bg}}; color: {{d.color}}; cursor: pointer">{{d.status}}</button>
+            </div>
+          </sc-for>
+        </div>
+        <div style="font-size: 12px; color: #5B6764; margin-top: 10px">Scans are deleted automatically 6 months after the work is done.</div>
+      </section>
+
+      <section style="flex: 1 1 280px; min-width: 0; background: #FFFFFF; border: 1px solid #E2E6E4; border-radius: 12px; padding: 18px 20px">
+        <h2 style="margin: 0 0 12px; font-size: 18px">History</h2>
+        <ol style="list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 14px; font-size: 14px">
+          <li><div style="font-size: 12px; color: #5B6764">Today 9:20 · WhatsApp in</div>Sent photo of insurance policy</li>
+          <li><div style="font-size: 12px; color: #5B6764">Yesterday 6:02 PM · Ravi call · 3 min</div>Asked about RC transfer status. Ravi explained documents still pending. <a href="Calls.dc.html">Listen</a></li>
+          <li><div style="font-size: 12px; color: #5B6764">27 Nov · You</div>Marked Original RC as verified</li>
+          <li><div style="font-size: 12px; color: #5B6764">26 Nov · WhatsApp out</div>Document checklist sent</li>
+          <li><div style="font-size: 12px; color: #5B6764">26 Nov 11:15 · Ravi call · 4 min</div>New RC transfer request created. <a href="Calls.dc.html">Listen</a></li>
+          <li><div style="font-size: 12px; color: #5B6764">Mar 2026 · Done</div>Insurance renewal · TS07 EK 4521</li>
+          <li><div style="font-size: 12px; color: #5B6764">Oct 2025 · Done</div>Challan paid · TS07 EK 4521</li>
+        </ol>
+      </section>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":1400}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { stage: 1, docs: { f29: 2, f30: 1, rc: 2, ins: 1, puc: 0, pan: 0 } };
+  }
+  renderVals() {
+    const labels = ['Received', 'Documents in', 'Slot booked', 'Inspection done', 'Approved', 'Posted', 'Delivered'];
+    const stage = this.state.stage;
+    const stages = labels.map((l, i) => ({
+      label: l,
+      bg: i < stage ? '#E3F1EF' : (i === stage ? '#0B6B64' : '#F4F6F5'),
+      color: i < stage ? '#0B5A54' : (i === stage ? '#FFFFFF' : '#5B6764'),
+      weight: i === stage ? '700' : '500'
+    }));
+    const statusNames = ['Missing', 'Received', 'Verified', 'Sent to RTO', 'Original returned'];
+    const styles = [
+      { bg: '#FDEDE4', color: '#8A3108', border: '#F2C9B3' },
+      { bg: '#FFF6DB', color: '#6B5200', border: '#EBD58F' },
+      { bg: '#E3F1EF', color: '#0B5A54', border: '#BFDDD8' },
+      { bg: '#E8EEFB', color: '#2346A0', border: '#C3D1F2' },
+      { bg: '#F0F3F2', color: '#3E4A47', border: '#D5DCD9' }
+    ];
+    const list = [
+      { id: 'f29', name: 'Form 29 (signed)', meta: 'WhatsApp · 26 Nov' },
+      { id: 'f30', name: 'Form 30 (signed)', meta: 'WhatsApp · 26 Nov' },
+      { id: 'rc', name: 'Original RC', meta: 'At office · 27 Nov' },
+      { id: 'ins', name: 'Insurance policy', meta: 'WhatsApp · today' },
+      { id: 'puc', name: 'PUC certificate', meta: 'Not yet received' },
+      { id: 'pan', name: 'PAN (buyer and seller)', meta: 'Not yet received' }
+    ];
+    const st = this.state.docs;
+    const docs = list.map((d) => ({
+      ...d,
+      status: statusNames[st[d.id]],
+      ...styles[st[d.id]],
+      cycle: () => this.setState({ docs: { ...st, [d.id]: (st[d.id] + 1) % statusNames.length } })
+    }));
+    const receivedCount = list.filter((d) => st[d.id] > 0).length;
+    return {
+      stages, docs, receivedCount,
+      nextLabel: labels[Math.min(stage + 1, labels.length - 1)],
+      advance: () => this.setState({ stage: Math.min(stage + 1, labels.length - 1) })
+    };
+  }
+}
+</script>
+</body>
+</html>

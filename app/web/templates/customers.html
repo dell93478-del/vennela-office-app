@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Customers{% endblock %}
+{% block content %}
+<header class="page-head">
+  <div><div class="eyebrow">Every customer, their work and documents</div><h1>Customers &amp; documents</h1></div>
+  <form method="get" class="search" role="search">
+    <label>Search name, phone, vehicle or application no.
+      <input type="search" name="q" value="{{ q }}" placeholder="e.g. Suresh or TS07EK4521">
+    </label>
+  </form>
+</header>
+<section class="card flat">
+  {% for c in customers %}
+  {% set open = c.requests|rejectattr('stage', 'in', ['delivered', 'closed', 'cancelled'])|list %}
+  <a class="call-btn" href="/customers/{{ c.id }}">
+    <span class="top"><strong style="font-size:15px">{{ c.name or 'No name yet' }}</strong><span class="tiny muted">{{ mask(c.phone) }}</span></span>
+    <span class="topic">{% for r in c.requests[:3] %}{{ SERVICE_LABELS[r.service] }}{% if r.vehicle_number %} · {{ ref(r) }}{% endif %}{% if not loop.last %}; {% endif %}{% else %}No requests{% endfor %}</span>
+    <span class="out">{{ open|length }} open · {{ c.requests|length }} total{% if c.preferred_language %} · {{ LANGUAGE_NAMES[c.preferred_language] }}{% endif %}</span>
+  </a>
+  {% else %}<p class="muted" style="padding:10px">{{ 'No customer matches “' ~ q ~ '”.' if q else 'No customers yet.' }}</p>{% endfor %}
+</section>
+{% endblock %}

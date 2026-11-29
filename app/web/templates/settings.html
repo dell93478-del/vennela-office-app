@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}Settings{% endblock %}
+{% block content %}
+<header class="page-head"><div><div class="eyebrow">Business details used by Ravi and WhatsApp</div><h1>Settings</h1></div></header>
+<form method="post" class="card form-grid">
+  <label class="field">Business name<input name="business_name" value="{{ biz.business_name }}" required></label>
+  <label class="field">Owner name (Ravi says this name)<input name="owner_name" value="{{ biz.owner_name }}" required></label>
+  <label class="field">Owner WhatsApp number (alerts go here)<input name="owner_phone" value="{{ biz.owner_phone }}" inputmode="tel"></label>
+  <label class="field">Area<input name="area" value="{{ biz.area }}"></label>
+  <label class="field">City<input name="city" value="{{ biz.city }}"></label>
+  <label class="field">Working hours (for callback promises)<input name="working_hours" value="{{ biz.working_hours }}" pattern="\d{1,2}:\d{2}\s*-\s*\d{1,2}:\d{2}" placeholder="10:00-19:00"></label>
+  <label class="field">Default language
+    <select name="default_language">{% for l in languages %}<option value="{{ l }}" {{ 'selected' if l == biz.default_language }}>{{ LANGUAGE_NAMES[l] }}</option>{% endfor %}</select></label>
+  <label class="small" style="display:flex;gap:8px;align-items:center;grid-column:1/-1"><input type="checkbox" name="card_ready_auto" value="on" {{ 'checked' if biz.card_ready_auto == 'on' }} style="width:auto;min-height:auto">
+    Send the customer a WhatsApp automatically when their card reaches our office</label>
+  <div><button class="btn">Save</button></div>
+</form>
+<p class="small muted">Server time now: {{ now.strftime('%d %b %Y %H:%M') }} IST</p>
+{% endblock %}

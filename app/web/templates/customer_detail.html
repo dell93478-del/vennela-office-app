@@ -1,0 +1,158 @@
+{% extends "base.html" %}
+{% block title %}{{ c.name or 'Customer' }}{% endblock %}
+{% block content %}
+<header class="card page-head" style="align-items:center">
+  <div>
+    <div class="eyebrow">Customer since {{ c.created_at.strftime('%b %Y') }}</div>
+    <h1 style="font-size:26px">{{ c.name or 'No name yet' }}</h1>
+    <div class="small" style="color:var(--ink-2)">{{ mask(c.phone) }}{% if c.preferred_language %} · Speaks {{ LANGUAGE_NAMES[c.preferred_language] }}{% endif %}
+      · {{ c.requests|length }} request{{ 's' if c.requests|length != 1 }} · {{ calls_count }} call{{ 's' if calls_count != 1 }}</div>
+  </div>
+  <div class="inline-form">
+    <a class="btn" href="tel:{{ c.phone }}">Call</a>
+    <a class="btn outline" href="{{ wa_link }}" target="_blank" rel="noopener">WhatsApp</a>
+  </div>
+</header>
+
+{% for r in c.requests %}
+{% set info = stage_info[r.id] %}
+{% if r in open_reqs %}
+<section class="card" id="req-{{ r.id }}">
+  <div class="card-head" style="align-items:baseline">
+    <h2>{{ SERVICE_LABELS[r.service] }}{% if r.vehicle_number or r.application_number %} · {{ ref(r) }}{% endif %}</h2>
+    <span class="small muted">
+      {% set f = r.fields %}
+      {% if f.seller_name and f.buyer_name %}Seller: {{ f.seller_name }} → Buyer: {{ f.buyer_name }}
+      {% elif f.vehicle_class %}{{ humanize(f.vehicle_class)|capitalize }}{% endif %}
+      {% if r.office %} · {{ r.office.name }} RTO{% endif %}
+    </span>
+  </div>
+  <ol class="tracker" aria-label="Stages" style="--n: {{ info.flow|length }}">
+    {% for s in info.flow %}
+    <li class="{{ 'done' if loop.index0 < info.current else 'now' if loop.index0 == info.current }}">{{ stage_label(r.service, s) }}</li>
+    {% endfor %}
+  </ol>
+  {% if info.current < 0 %}<div class="side-stage">Now: {{ stage_label(r.service, r.stage) }}</div>{% endif %}
+  {% if r.slot_datetime and r.stage == 'slot_booked' %}<p class="small" style="margin:10px 0 0">Slot: <strong>{{ fmt_datetime(r.slot_datetime) }}</strong>, {{ r.slot_place }}</p>{% endif %}
+  {% if r.tracking_number %}<p class="small" style="margin:6px 0 0">Speed post tracking: {{ r.tracking_number }}</p>{% endif %}
+
+  {% if info.next %}
+  <form method="post" action="/requests/{{ r.id }}/stage" class="inline-form" style="margin-top:16px">
+    <input type="hidden" name="stage" value="{{ info.next }}">
+    {% if info.next == 'slot_booked' %}
+      <label class="field" style="flex:1 1 200px">Slot date &amp; time
+        <input type="datetime-local" name="slot_datetime" required></label>
+      <label class="field" style="flex:1 1 160px">RTO office / place
+        <input name="slot_place" list="places-{{ r.id }}" value="{{ (r.office.name ~ ' RTO') if r.office else '' }}" required>
+        <datalist id="places-{{ r.id }}">{% for o in offices %}<option value="{{ o.name }} RTO">{% endfor %}</datalist></label>
+    {% elif info.next == 'dispatched' %}
+      <label class="field" style="flex:1 1 200px">Speed post tracking no.
+        <input name="tracking_number" required></label>
+    {% endif %}
+    <button class="btn">Move to “{{ stage_label(r.service, info.next) }}”</button>
+  </form>
+  <div class="tiny muted" style="margin-top:8px">{% if info.next in ('slot_booked', 'dispatched') %}Customer gets a WhatsApp message automatically.{% else %}Saved in the history.{% endif %}</div>
+  {% endif %}
+
+  <details class="more" style="margin-top:8px">
+    <summary>More actions</summary>
+    <div style="display:flex;flex-direction:column;gap:14px;padding-top:6px">
+      <form method="post" action="/requests/{{ r.id }}/stage" class="inline-form">
+        <label class="field" style="flex:1 1 160px">Set stage
+          <select name="stage">{% for s in info.allowed %}<option value="{{ s }}" {{ 'selected' if s == r.stage }}>{{ stage_label(r.service, s) }}</option>{% endfor %}</select></label>
+        <label class="field" style="flex:1 1 180px">Slot (if slot booked)<input type="datetime-local" name="slot_datetime"></label>
+        <label class="field" style="flex:1 1 140px">Place<input name="slot_place" value="{{ r.slot_place or '' }}"></label>
+        <label class="field" style="flex:1 1 140px">Tracking (if posted)<input name="tracking_number" value="{{ r.tracking_number or '' }}"></label>
+        <button class="btn outline">Save stage</button>
+      </form>
+      <form method="post" action="/requests/{{ r.id }}/office" class="inline-form">
+        <label class="field" style="flex:1 1 200px">RTO office (Register)
+          <select name="office_id"><option value="">Not set</option>{% for o in offices %}<option value="{{ o.id }}" {{ 'selected' if r.rto_office_id == o.id }}>{{ o.name }}</option>{% endfor %}</select></label>
+        <button class="btn outline">Save</button>
+        <a class="btn outline" href="/register?sel={{ r.id }}">Open in Register</a>
+      </form>
+      <form method="post" action="/requests/{{ r.id }}/status_update" class="inline-form">
+        <label class="field" style="flex:1 1 260px">Send an update on WhatsApp<input name="text" placeholder="e.g. your documents are verified" required></label>
+        <button class="btn outline">Send</button>
+      </form>
+      <form method="post" action="/requests/{{ r.id }}/note" class="inline-form">
+        <label class="field" style="flex:1 1 260px">Add a note<input name="text" required></label>
+        <button class="btn outline">Add</button>
+      </form>
+      {% if r.fields %}
+      <div class="table-wrap"><table>
+        {% for k, v in r.fields.items() %}<tr><th style="width:40%">{{ humanize(k)|capitalize }}</th><td style="white-space:normal">{{ v if k in ('vehicle_number', 'buyer_phone') else humanize(v) }}</td></tr>{% endfor %}
+      </table></div>
+      {% endif %}
+    </div>
+  </details>
+</section>
+
+<div class="row">
+  <section class="card col-main">
+    {% set p = doc_progress(r) %}
+    <div class="card-head" style="margin-bottom:6px">
+      <h2>Document vault</h2>
+      <details class="more" style="position:relative">
+        <summary class="btn outline small" style="color:var(--teal)">Upload</summary>
+        <form method="post" action="/requests/{{ r.id }}/documents" enctype="multipart/form-data" class="card" style="margin-top:8px;display:flex;flex-direction:column;gap:10px;min-width:260px">
+          <label class="field">Which document
+            <select name="document_id">{% for d in r.documents %}<option value="{{ d.id }}">{{ d.label }}</option>{% endfor %}<option value="">Another document…</option></select></label>
+          <label class="field">Name (if another)<input name="label" placeholder="e.g. Old RC copy"></label>
+          <label class="field">Photo or PDF (max 10 MB)<input type="file" name="file" accept="image/*,application/pdf" required></label>
+          <button class="btn">Upload</button>
+          <div class="tiny muted">Stored encrypted. Only logged-in users can open it.</div>
+        </form>
+      </details>
+    </div>
+    <div class="small muted" style="margin-bottom:12px">{{ p[0] }} of {{ p[1] }} received · Tap a status to move it to the next step</div>
+    <div class="list" style="gap:8px">
+      {% for d in r.documents %}
+      <div class="doc">
+        <div class="grow">
+          <div class="name">{{ d.label }}</div>
+          <div class="meta">
+            {% if d.status == 'missing' %}Not yet received
+            {% else %}{{ {'whatsapp': 'WhatsApp', 'upload': 'Uploaded', 'office': 'At office'}.get(d.source, 'Received') }}{% if d.received_at %} · {{ short_when(d.received_at) }}{% endif %}{% endif %}
+            {% if d.file_path %} · <a href="/documents/{{ d.id }}/file" target="_blank" rel="noopener">View scan</a>{% endif %}
+            {% if d.delete_after and d.file_path %} · scan deleted after {{ fmt_date(d.delete_after) }}{% endif %}
+          </div>
+        </div>
+        {% if d.status == 'deleted' %}<span class="pill deleted">Scan deleted</span>
+        {% else %}
+        <form method="post" action="/documents/{{ d.id }}/next"><button class="pill {{ d.status }}" title="Tap to change">{{ DOC_STATUS_LABELS[d.status] }}</button></form>
+        {% endif %}
+      </div>
+      {% else %}<p class="muted small">No document list for this work. Add documents for it in Ravi's Brain, or upload one.</p>{% endfor %}
+    </div>
+    <div class="tiny muted" style="margin-top:10px">Scans are deleted automatically 6 months after the work is done.</div>
+  </section>
+  {% if loop.first %}
+  <section class="card col-side" id="history">
+    <h2>History</h2>
+    {% include "_history.html" %}
+  </section>
+  {% endif %}
+</div>
+{% endif %}
+{% endfor %}
+
+{% if not open_reqs %}
+<div class="row">
+  <section class="card col-main"><h2>No open work</h2><p class="muted small">Everything for this customer is finished. Past work is in the history.</p>
+    <a class="btn outline" href="/register?new=1">+ New entry</a></section>
+  <section class="card col-side"><h2>History</h2>{% include "_history.html" %}</section>
+</div>
+{% endif %}
+
+<section class="card" style="border-color:var(--orange-line)">
+  <h2>Delete this customer's data</h2>
+  <p class="small" style="margin-top:0">Removes the customer, their requests, documents, payments, calls and WhatsApp log (DPDP request). The audit log keeps only that a deletion happened. This cannot be undone.</p>
+  {% if user.is_owner %}
+  <form method="post" action="/customers/{{ c.id }}/delete" class="inline-form">
+    <input name="confirm" placeholder="Type DELETE" autocomplete="off" style="max-width:220px">
+    <button class="btn danger">Delete</button>
+  </form>
+  {% else %}<p class="small muted">Only the owner can delete a customer.</p>{% endif %}
+</section>
+{% endblock %}

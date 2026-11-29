@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Register</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;font-family:Inter,system-ui,sans-serif;color:#16201E;background:#F4F6F5}
+a{color:#0B6B64}a:hover{color:#084F4A}
+th,td{text-align:left;padding:11px 10px;border-bottom:1px solid #EEF1EF;vertical-align:middle;white-space:nowrap}
+th{font-size:12px;font-weight:600;color:#5B6764;background:#F7F9F8}
+</style>
+</helmet>
+<div style="min-height: 100vh; display: flex; flex-wrap: wrap; align-items: stretch; background: #F4F6F5">
+  <nav aria-label="Main" style="flex: 1 1 210px; background: #10302D; color: #FFFFFF; padding: 24px 16px; box-sizing: border-box; display: flex; flex-direction: column; gap: 6px">
+    <div style="font-weight: 700; font-size: 18px; padding: 0 12px 4px">Vennela Associates</div>
+    <div style="font-size: 12px; color: #B9D3CF; padding: 0 12px 18px">RTA works &amp; insurance · Karmanghat</div>
+    <a href="Main.dc.html" style="color: #FFFFFF; text-decoration: none; padding: 12px; border-radius: 8px; font-size: 15px">Today</a>
+    <a href="Brain.dc.html" style="color: #FFFFFF; text-decoration: none; padding: 12px; border-radius: 8px; font-size: 15px">Ravi's Brain</a>
+    <a href="Customer.dc.html" style="color: #FFFFFF; text-decoration: none; padding: 12px; border-radius: 8px; font-size: 15px">Customers &amp; documents</a>
+    <a href="Calls.dc.html" style="color: #FFFFFF; text-decoration: none; padding: 12px; border-radius: 8px; font-size: 15px">Calls</a>
+    <a href="Activity.dc.html" style="color: #10302D; background: #FFFFFF; text-decoration: none; padding: 12px; border-radius: 8px; font-weight: 600; font-size: 15px">Register</a>
+  </nav>
+  <main style="flex: 999 1 560px; min-width: 0; padding: 28px 32px 40px; box-sizing: border-box; display: flex; flex-direction: column; gap: 18px">
+    <header style="display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; align-items: flex-end">
+      <div>
+        <div style="font-size: 13px; color: #5B6764">Replaces the notebooks · cards and payments for every RTO office · Sample data</div>
+        <h1 style="margin: 4px 0 0; font-size: 28px">Register</h1>
+      </div>
+      <button type="button" style="font: inherit; font-size: 14px; font-weight: 600; min-height: 44px; padding: 0 16px; border-radius: 8px; border: 0; background: #0B6B64; color: #FFFFFF; cursor: pointer">+ New entry</button>
+    </header>
+
+    <div role="tablist" aria-label="RTO office" style="display: flex; flex-wrap: wrap; gap: 6px; border-bottom: 1px solid #D5DCD9">
+      <sc-for list="{{offices}}" as="o" hint-placeholder-count="4">
+        <button type="button" role="tab" aria-selected="{{o.sel}}" onClick="{{o.pick}}" style="font: inherit; font-size: 15px; font-weight: {{o.weight}}; min-height: 44px; padding: 0 14px; border: 0; border-bottom: 3px solid {{o.line}}; background: transparent; color: {{o.color}}; cursor: pointer">{{o.label}}</button>
+      </sc-for>
+      <button type="button" style="font: inherit; font-size: 14px; min-height: 44px; padding: 0 12px; border: 0; background: transparent; color: #0B6B64; cursor: pointer">+ Add office</button>
+    </div>
+
+    <section aria-label="Summary" style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px">
+      <div style="background: #FFFFFF; border: 1px solid #E2E6E4; border-radius: 12px; padding: 14px 16px"><div style="font-size: 13px; color: #5B6764">Cards at our office</div><div style="font-size: 26px; font-weight: 700; margin-top: 4px">{{sum.atOffice}}</div><div style="font-size: 12px; color: #5B6764">RC {{sum.rc}} · Licence {{sum.dl}}</div></div>
+      <div style="background: #E3F1EF; border: 1px solid #BFDDD8; border-radius: 12px; padding: 14px 16px"><div style="font-size: 13px; color: #0B5A54">Ready to hand over</div><div style="font-size: 26px; font-weight: 700; margin-top: 4px; color: #0B5A54">{{sum.ready}}</div><div style="font-size: 12px; color: #0B5A54">Fully paid</div></div>
+      <div style="background: #FDEDE4; border: 1px solid #F2C9B3; border-radius: 12px; padding: 14px 16px"><div style="font-size: 13px; color: #8A3108">Hold: balance due</div><div style="font-size: 26px; font-weight: 700; margin-top: 4px; color: #8A3108">{{sum.hold}}</div><div style="font-size: 12px; color: #8A3108">Card at office, not paid</div></div>
+      <div style="background: #FFFFFF; border: 1px solid #E2E6E4; border-radius: 12px; padding: 14px 16px"><div style="font-size: 13px; color: #5B6764">Total balance to collect</div><div style="font-size: 26px; font-weight: 700; margin-top: 4px">{{sum.balance}}</div><div style="font-size: 12px; color: #5B6764">{{sum.owing}} customers</div></div>
+    </section>
+
+    <div role="group" aria-label="Card type" style="display: flex; flex-wrap: wrap; gap: 8px">
+      <sc-for list="{{kinds}}" as="k" hint-placeholder-count="3">
+        <button type="button" aria-pressed="{{k.sel}}" onClick="{{k.pick}}" style="font: inherit; font-size: 14px; min-height: 40px; padding: 0 14px; border-radius: 999px; border: 1px solid {{k.border}}; background: {{k.bg}}; color: {{k.color}}; cursor: pointer">{{k.label}}</button>
+      </sc-for>
+    </div>
+
+    <section style="background: #FFFFFF; border: 1px solid #E2E6E4; border-radius: 12px; overflow-x: auto">
+      <table style="width: 100%; border-collapse: collapse; font-size: 14px">
+        <thead><tr><th>Came in</th><th>Customer</th><th>Work</th><th>Vehicle / App no.</th><th>Office</th><th>Card</th><th style="text-align: right">Total</th><th style="text-align: right">Paid</th><th style="text-align: right">Balance</th><th>Payment</th></tr></thead>
+        <tbody>
+          <sc-for list="{{rows}}" as="r" hint-placeholder-count="8">
+            <tr style="background: {{r.rowBg}}">
+              <td style="color: #5B6764">{{r.date}}</td>
+              <td><button type="button" onClick="{{r.open}}" style="font: inherit; font-weight: 600; font-size: 14px; color: #0B6B64; background: none; border: 0; padding: 6px 0; cursor: pointer; text-decoration: underline">{{r.name}}</button></td>
+              <td>{{r.work}}</td>
+              <td style="font-variant-numeric: tabular-nums">{{r.ref}}</td>
+              <td>{{r.office}}</td>
+              <td><span style="font-size: 12px; font-weight: 600; padding: 4px 9px; border-radius: 999px; background: {{r.cardBg}}; color: {{r.cardColor}}">{{r.cardLabel}}</span></td>
+              <td style="text-align: right; font-variant-numeric: tabular-nums">{{r.totalTxt}}</td>
+              <td style="text-align: right; font-variant-numeric: tabular-nums">{{r.paidTxt}}</td>
+              <td style="text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; color: {{r.balColor}}">{{r.balTxt}}</td>
+              <td><span style="font-size: 12px; font-weight: 600; padding: 4px 9px; border-radius: 999px; background: {{r.payBg}}; color: {{r.payColor}}">{{r.payLabel}}</span></td>
+            </tr>
+          </sc-for>
+        </tbody>
+      </table>
+    </section>
+
+    <sc-if value="{{hasSel}}" hint-placeholder-val="{{ true }}">
+      <section aria-label="Entry detail" style="background: #FFFFFF; border: 1px solid #E2E6E4; border-radius: 12px; padding: 18px 20px; display: flex; flex-wrap: wrap; gap: 24px">
+        <div style="flex: 1 1 320px; min-width: 0">
+          <h2 style="margin: 0 0 2px; font-size: 19px">{{d.name}} · {{d.work}}</h2>
+          <div style="font-size: 13px; color: #5B6764; margin-bottom: 14px">{{d.ref}} · {{d.office}} RTO · {{d.phone}}</div>
+          <ol style="list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px">
+            <sc-for list="{{d.events}}" as="e" hint-placeholder-count="4">
+              <li style="display: flex; gap: 12px"><span style="flex: 0 0 74px; font-size: 13px; color: #5B6764">{{e.date}}</span><span style="font-size: 14px"><strong>{{e.title}}</strong> {{e.note}}</span></li>
+            </sc-for>
+          </ol>
+        </div>
+        <div style="flex: 1 1 280px; min-width: 0; display: flex; flex-direction: column; gap: 10px">
+          <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; text-align: center">
+            <div style="background: #F4F6F5; border-radius: 8px; padding: 10px"><div style="font-size: 12px; color: #5B6764">Total</div><div style="font-weight: 700; font-size: 17px">{{d.totalTxt}}</div></div>
+            <div style="background: #F4F6F5; border-radius: 8px; padding: 10px"><div style="font-size: 12px; color: #5B6764">Paid</div><div style="font-weight: 700; font-size: 17px">{{d.paidTxt}}</div></div>
+            <div style="background: {{d.balBg}}; border-radius: 8px; padding: 10px"><div style="font-size: 12px; color: {{d.balColor}}">Balance</div><div style="font-weight: 700; font-size: 17px; color: {{d.balColor}}">{{d.balTxt}}</div></div>
+          </div>
+          <sc-if value="{{d.showReceive}}" hint-placeholder-val="{{ false }}"><button type="button" onClick="{{d.receive}}" style="font: inherit; font-size: 14px; font-weight: 600; min-height: 44px; border-radius: 8px; border: 1px solid #0B6B64; background: #FFFFFF; color: #0B6B64; cursor: pointer">Card received at our office</button></sc-if>
+          <sc-if value="{{d.owes}}" hint-placeholder-val="{{ true }}">
+            <div style="display: flex; gap: 8px"><button type="button" onClick="{{d.pay500}}" style="flex: 1; font: inherit; font-size: 14px; font-weight: 600; min-height: 44px; border-radius: 8px; border: 1px solid #0B6B64; background: #FFFFFF; color: #0B6B64; cursor: pointer">+ ₹500 received</button><button type="button" onClick="{{d.payAll}}" style="flex: 1; font: inherit; font-size: 14px; font-weight: 600; min-height: 44px; border-radius: 8px; border: 1px solid #0B6B64; background: #FFFFFF; color: #0B6B64; cursor: pointer">Balance paid in full</button></div>
+          </sc-if>
+          <sc-if value="{{d.hold}}" hint-placeholder-val="{{ false }}"><div style="font-size: 14px; color: #8A3108; background: #FDEDE4; border: 1px solid #F2C9B3; border-radius: 8px; padding: 10px 12px"><strong>Keep the card.</strong> {{d.balTxt}} balance must be collected before handing over.</div></sc-if>
+          <sc-if value="{{d.canHand}}" hint-placeholder-val="{{ false }}"><button type="button" onClick="{{d.hand}}" style="font: inherit; font-size: 15px; font-weight: 600; min-height: 48px; border-radius: 8px; border: 0; background: #0B6B64; color: #FFFFFF; cursor: pointer">Hand over card to customer</button></sc-if>
+          <sc-if value="{{d.done}}" hint-placeholder-val="{{ false }}"><div style="font-size: 14px; color: #0B5A54; background: #E3F1EF; border-radius: 8px; padding: 10px 12px">Completed. Card handed over and fully paid.</div></sc-if>
+        </div>
+      </section>
+    </sc-if>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":1300}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = {
+      office: 'All', kind: 'all', sel: 'r4',
+      rows: [
+        { id: 'r1', date: '12 Nov', name: 'Suresh Kumar', phone: '98xxx xx552', work: 'RC transfer', kind: 'rc', ref: 'TS07 EK 4521', office: 'Uppal', card: 'applied', total: 3500, pays: [['12 Nov', 2000, 'Cash']] },
+        { id: 'r2', date: '2 Oct', name: 'Venkatesh', phone: '99xxx xx431', work: 'Driving licence', kind: 'dl', ref: 'App 4512/2026', office: 'Kondapur', card: 'office', got: '27 Nov', total: 2500, pays: [['2 Oct', 2500, 'UPI']] },
+        { id: 'r3', date: '5 Nov', name: 'Anil', phone: '91xxx xx220', work: 'Learner licence', kind: 'dl', ref: 'App 3301/2026', office: 'Uppal', card: 'handed', got: '18 Nov', handed: '19 Nov', total: 1200, pays: [['5 Nov', 1200, 'Cash']] },
+        { id: 'r4', date: '20 Oct', name: 'Kavya Reddy', phone: '97xxx xx884', work: 'RC transfer', kind: 'rc', ref: 'TS08 FD 2210', office: 'Malakpet', card: 'office', got: '25 Nov', total: 3800, pays: [['20 Oct', 1500, 'Cash']] },
+        { id: 'r5', date: '28 Oct', name: 'Ramesh', phone: '94xxx xx019', work: 'Driving licence', kind: 'dl', ref: 'App 4987/2026', office: 'Uppal', card: 'office', got: '26 Nov', total: 2500, pays: [] },
+        { id: 'r6', date: '15 Oct', name: 'Praveen Reddy', phone: '90xxx xx775', work: 'Duplicate RC', kind: 'rc', ref: 'TS10 ED 0912', office: 'Kondapur', card: 'handed', got: '10 Nov', handed: '12 Nov', total: 1800, pays: [['15 Oct', 1000, 'UPI'], ['12 Nov', 800, 'Cash']] },
+        { id: 'r7', date: '25 Nov', name: 'Lakshmi Devi', phone: '93xxx xx640', work: 'Learner licence', kind: 'dl', ref: 'Applied', office: 'Uppal', card: 'applied', total: 1200, pays: [['25 Nov', 500, 'UPI']] },
+        { id: 'r8', date: '1 Nov', name: 'Mohd. Imran', phone: '95xxx xx307', work: 'Loan removal on RC', kind: 'rc', ref: 'TS08 HB 7781', office: 'Malakpet', card: 'applied', total: 2200, pays: [['1 Nov', 2200, 'UPI']] }
+      ]
+    };
+  }
+  update(id, fn) { this.setState({ rows: this.state.rows.map((r) => (r.id === id ? fn(r) : r)) }); }
+  renderVals() {
+    const inr = (n) => '₹' + n.toLocaleString('en-IN');
+    const paidOf = (r) => r.pays.reduce((s, p) => s + p[1], 0);
+    const cardStyle = {
+      applied: { cardLabel: 'Applied · waiting', cardBg: '#F0F3F2', cardColor: '#3E4A47' },
+      office: { cardLabel: 'At our office', cardBg: '#FFF6DB', cardColor: '#6B5200' },
+      handed: { cardLabel: 'Handed to customer', cardBg: '#E3F1EF', cardColor: '#0B5A54' }
+    };
+    const { office, kind, sel } = this.state;
+    const inOffice = this.state.rows.filter((r) => office === 'All' || r.office === office);
+    const rows = inOffice.filter((r) => kind === 'all' || r.kind === kind).map((r) => {
+      const paid = paidOf(r), bal = r.total - paid;
+      const pay = bal === 0 ? { payLabel: 'Fully paid', payBg: '#E3F1EF', payColor: '#0B5A54' } : (paid === 0 ? { payLabel: 'Not paid', payBg: '#FDEDE4', payColor: '#8A3108' } : { payLabel: 'Part paid', payBg: '#FFF6DB', payColor: '#6B5200' });
+      return { ...r, ...cardStyle[r.card], ...pay, totalTxt: inr(r.total), paidTxt: inr(paid), balTxt: inr(bal), balColor: bal ? '#8A3108' : '#5B6764', rowBg: r.id === sel ? '#F1F8F7' : '#FFFFFF', open: () => this.setState({ sel: r.id }) };
+    });
+    const atOff = inOffice.filter((r) => r.card === 'office');
+    const owing = inOffice.filter((r) => r.total - paidOf(r) > 0);
+    const sum = {
+      atOffice: atOff.length, rc: atOff.filter((r) => r.kind === 'rc').length, dl: atOff.filter((r) => r.kind === 'dl').length,
+      ready: atOff.filter((r) => r.total === paidOf(r)).length, hold: atOff.filter((r) => r.total > paidOf(r)).length,
+      balance: inr(owing.reduce((s, r) => s + r.total - paidOf(r), 0)), owing: owing.length
+    };
+    const offices = ['All', 'Uppal', 'Kondapur', 'Malakpet'].map((o) => {
+      const on = o === office;
+      return { label: o === 'All' ? 'All offices' : o + ' RTO', sel: on ? 'true' : 'false', weight: on ? '700' : '500', line: on ? '#0B6B64' : 'transparent', color: on ? '#0B6B64' : '#3E4A47', pick: () => this.setState({ office: o }) };
+    });
+    const kinds = [['all', 'All work'], ['rc', 'RC'], ['dl', 'Licence']].map(([k, label]) => {
+      const on = k === kind;
+      return { label, sel: on ? 'true' : 'false', bg: on ? '#0B6B64' : '#FFFFFF', color: on ? '#FFFFFF' : '#16201E', border: on ? '#0B6B64' : '#CBD3D0', pick: () => this.setState({ kind: k }) };
+    });
+    const r = this.state.rows.find((x) => x.id === sel);
+    let d = {};
+    if (r) {
+      const paid = paidOf(r), bal = r.total - paid;
+      const events = [{ date: r.date, title: 'Came in', note: '· work registered' }, { date: r.date, title: 'Applied', note: 'at ' + r.office + ' RTO' }];
+      r.pays.forEach((p) => events.push({ date: p[0], title: 'Payment ' + inr(p[1]), note: '· ' + p[2] }));
+      if (r.got) events.push({ date: r.got, title: 'Card received at our office', note: '' });
+      if (r.handed) events.push({ date: r.handed, title: 'Handed to customer', note: '' });
+      d = {
+        ...r, events, totalTxt: inr(r.total), paidTxt: inr(paid), balTxt: inr(bal),
+        balBg: bal ? '#FDEDE4' : '#E3F1EF', balColor: bal ? '#8A3108' : '#0B5A54',
+        showReceive: r.card === 'applied', owes: bal > 0,
+        hold: r.card === 'office' && bal > 0, canHand: r.card === 'office' && bal === 0, done: r.card === 'handed' && bal === 0,
+        receive: () => this.update(r.id, (x) => ({ ...x, card: 'office', got: 'Today' })),
+        pay500: () => this.update(r.id, (x) => ({ ...x, pays: [...x.pays, ['Today', Math.min(500, x.total - paidOf(x)), 'Cash']] })),
+        payAll: () => this.update(r.id, (x) => ({ ...x, pays: [...x.pays, ['Today', x.total - paidOf(x), 'Cash']] })),
+        hand: () => this.update(r.id, (x) => ({ ...x, card: 'handed', handed: 'Today' }))
+      };
+    }
+    return { offices, kinds, rows, sum, d, hasSel: !!r };
+  }
+}
+</script>
+</body>
+</html>

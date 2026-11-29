@@ -1,0 +1,157 @@
+{% extends "base.html" %}
+{% block title %}Register{% endblock %}
+{% block content %}
+<header class="page-head">
+  <div><div class="eyebrow">Replaces the notebooks · cards and payments for every RTO office</div><h1>Register</h1></div>
+  <div class="inline-form">
+    <a class="btn outline" href="/register/export.csv{{ qs() }}">Export CSV</a>
+    <a class="btn" href="#new-entry" onclick="document.getElementById('new-entry').open = true">+ New entry</a>
+  </div>
+</header>
+
+<div class="tabs" role="tablist" aria-label="RTO office">
+  <a role="tab" href="{{ qs(office='') }}" class="{{ 'on' if not f.office_id }}" aria-selected="{{ 'true' if not f.office_id else 'false' }}">All offices</a>
+  {% for o in offices %}
+  <a role="tab" href="{{ qs(office=o.id) }}" class="{{ 'on' if f.office_id == o.id }}" aria-selected="{{ 'true' if f.office_id == o.id else 'false' }}">{{ o.name }} RTO</a>
+  {% endfor %}
+  <details>
+    <summary>+ Add office</summary>
+    <form method="post" action="/offices" class="card inline-form" style="position:absolute;z-index:5;margin-top:6px;max-width:420px">
+      <input name="name" placeholder="Office name, e.g. Uppal" required>
+      <input name="code" placeholder="Code (optional)" style="max-width:130px">
+      <button class="btn">Add</button>
+    </form>
+  </details>
+</div>
+
+<section class="stats" aria-label="Summary">
+  <div class="stat"><div class="label">Cards at our office</div><div class="value">{{ sum.at_office }}</div><div class="sub">RC {{ sum.at_office_rc }} · Licence {{ sum.at_office_licence }}</div></div>
+  <div class="stat ok"><div class="label">Ready to hand over</div><div class="value">{{ sum.ready }}</div><div class="sub">Fully paid</div></div>
+  <div class="stat warn"><div class="label">Hold: balance due</div><div class="value">{{ sum.hold }}</div><div class="sub">Card at office, not paid</div></div>
+  <div class="stat"><div class="label">Total balance to collect</div><div class="value">{{ inr(sum.balance_total) }}</div><div class="sub">{{ sum.owing_customers }} customer{{ 's' if sum.owing_customers != 1 }}</div></div>
+</section>
+
+<div class="seg" role="group" aria-label="Work type">
+  {% for k, label in [('all', 'All work'), ('rc', 'RC'), ('licence', 'Licence'), ('other', 'Other')] %}
+  <a href="{{ qs(kind=k) }}" class="{{ 'on' if f.kind == k }}" aria-pressed="{{ 'true' if f.kind == k else 'false' }}">{{ label }}</a>
+  {% endfor %}
+</div>
+<details class="more">
+  <summary>More filters{% if f.card != 'all' or f.payment != 'all' or f.date_from or f.date_to %} (on){% endif %}</summary>
+  <form method="get" class="inline-form">
+    {% if f.office_id %}<input type="hidden" name="office" value="{{ f.office_id }}">{% endif %}
+    <input type="hidden" name="kind" value="{{ f.kind }}">
+    <label class="field" style="flex:1 1 150px">Card
+      <select name="card"><option value="all">Any</option>{% for k, v in CARD_STATUS_LABELS.items() %}<option value="{{ k }}" {{ 'selected' if f.card == k }}>{{ v }}</option>{% endfor %}</select></label>
+    <label class="field" style="flex:1 1 150px">Payment
+      <select name="payment"><option value="all">Any</option>{% for k, v in PAYMENT_STATUS_LABELS.items() %}<option value="{{ k }}" {{ 'selected' if f.payment == k }}>{{ v }}</option>{% endfor %}</select></label>
+    <label class="field" style="flex:1 1 140px">Came in from<input type="date" name="date_from" value="{{ f.date_from or '' }}"></label>
+    <label class="field" style="flex:1 1 140px">to<input type="date" name="date_to" value="{{ f.date_to or '' }}"></label>
+    <button class="btn outline">Apply</button>
+    <a class="btn outline" href="/register{{ '?office=' ~ f.office_id if f.office_id }}">Clear</a>
+  </form>
+</details>
+
+{% if sel %}
+{% set ps = payment_status(sel) %}
+<section class="card row" aria-label="Entry detail" id="detail" style="gap:24px">
+  <div style="flex:1 1 320px;min-width:0">
+    <h2 style="margin:0 0 2px;font-size:19px"><a href="/customers/{{ sel.customer_id }}#req-{{ sel.id }}" style="color:inherit">{{ sel.customer.name or mask(sel.customer.phone) }}</a> · {{ SERVICE_LABELS[sel.service] }}</h2>
+    <div class="small muted" style="margin-bottom:14px">{{ ref(sel) }}{% if sel.office %} · {{ sel.office.name }} RTO{% endif %} · <a href="tel:{{ sel.customer.phone }}">{{ mask(sel.customer.phone) }}</a> · {{ CARD_STATUS_LABELS[sel.card_status] }}</div>
+    <ol class="events">
+      {% for e in timeline %}<li><span class="date">{{ day_month(e.at) }}</span><span><strong>{{ e.title }}</strong> {{ e.note }}</span></li>{% endfor %}
+    </ol>
+  </div>
+  <div style="flex:1 1 280px;min-width:0;display:flex;flex-direction:column;gap:10px">
+    <div class="money">
+      <div><div class="k">Total</div><div class="v">{{ inr(sel.total_charge_inr) }}</div></div>
+      <div><div class="k">Paid</div><div class="v">{{ inr(sel.paid_inr) }}</div></div>
+      <div class="{{ 'due' if sel.balance_inr else 'clear' }}"><div class="k">Balance</div><div class="v">{{ inr(sel.balance_inr) }}</div></div>
+    </div>
+
+    {% if user.is_owner %}
+      {% if not sel.total_charge_inr %}
+      <form method="post" action="/register/{{ sel.id }}/total{{ qs() }}" class="inline-form">
+        <input name="amount" inputmode="numeric" placeholder="Total charge ₹" required><button class="btn outline">Set charge</button>
+      </form>
+      {% endif %}
+      {% if sel.balance_inr > 0 %}
+      <form method="post" action="/register/{{ sel.id }}/payment{{ qs() }}" class="inline-form">
+        <input name="amount" inputmode="numeric" placeholder="Amount ₹" required style="flex:1 1 100px">
+        <select name="mode" style="flex:0 1 110px">{% for m in modes %}<option value="{{ m }}">{{ 'UPI' if m == 'upi' else m|capitalize }}</option>{% endfor %}</select>
+        <button class="btn outline">+ Payment received</button>
+      </form>
+      <form method="post" action="/register/{{ sel.id }}/pay_full{{ qs() }}" class="inline-form">
+        <select name="mode" style="flex:0 1 110px" aria-label="Mode">{% for m in modes %}<option value="{{ m }}">{{ 'UPI' if m == 'upi' else m|capitalize }}</option>{% endfor %}</select>
+        <button class="btn outline" style="flex:1">Balance paid in full ({{ inr(sel.balance_inr) }})</button>
+      </form>
+      {% endif %}
+      {% if sel.total_charge_inr %}
+      <details class="more"><summary>Change total charge</summary>
+        <form method="post" action="/register/{{ sel.id }}/total{{ qs() }}" class="inline-form">
+          <input name="amount" inputmode="numeric" value="{{ sel.total_charge_inr }}" required><button class="btn outline">Save</button>
+        </form></details>
+      {% endif %}
+    {% else %}
+      <div class="small muted">Payments are recorded by the owner. You can view them here.</div>
+    {% endif %}
+
+    {% if sel.card_status in ('none', 'applied') and sel.service in ['ll','dl','rc_transfer','duplicate_rc','hypothecation_removal','rc_address_change'] %}
+    <form method="post" action="/register/{{ sel.id }}/card_received{{ qs() }}"><button class="btn outline" style="width:100%">Card received at our office</button></form>
+    {% endif %}
+    {% if on_hold(sel) %}
+    <div class="holdbox"><strong>Keep the card.</strong> {{ inr(sel.balance_inr) }} balance must be collected before handing over.</div>
+    <button class="btn big" disabled>Hand over card to customer</button>
+    {% elif sel.card_status == 'at_office' %}
+    <form method="post" action="/register/{{ sel.id }}/hand_over{{ qs() }}"><button class="btn big" style="width:100%">Hand over card to customer</button></form>
+    {% elif sel.card_status == 'handed_over' and sel.balance_inr == 0 %}
+    <div class="donebox">Completed. Card handed over{{ ' and fully paid' if sel.total_charge_inr }}.</div>
+    {% endif %}
+    <a class="small" href="{{ qs() }}">Close</a>
+  </div>
+</section>
+{% endif %}
+
+<section class="card table-wrap" style="padding:0">
+  <table>
+    <thead><tr><th>Came in</th><th>Customer</th><th>Work</th><th>Vehicle / App no.</th><th>Office</th><th>Card</th>
+      <th class="right">Total</th><th class="right">Paid</th><th class="right">Balance</th><th>Payment</th></tr></thead>
+    <tbody>
+      {% for r in rows %}
+      {% set ps = payment_status(r) %}
+      <tr class="{{ 'sel' if sel and sel.id == r.id }} {{ 'hold' if on_hold(r) }}">
+        <td class="muted">{{ day_month(r.created_at) }}</td>
+        <td><a class="linkbtn" href="{{ qs(sel=r.id) }}#detail">{{ r.customer.name or mask(r.customer.phone) }}</a></td>
+        <td>{{ SERVICE_LABELS[r.service] }}</td>
+        <td class="num">{{ ref(r) }}</td>
+        <td>{{ r.office.name if r.office else '—' }}</td>
+        <td><span class="pill {{ r.card_status }}">{{ CARD_STATUS_LABELS[r.card_status] if r.service in ['ll','dl','rc_transfer','duplicate_rc','hypothecation_removal','rc_address_change'] else 'No card' }}</span></td>
+        <td class="right num">{{ inr(r.total_charge_inr) }}</td>
+        <td class="right num">{{ inr(r.paid_inr) }}</td>
+        <td class="right num bal {{ 'due' if r.balance_inr }}">{{ inr(r.balance_inr) }}</td>
+        <td><span class="pill {{ ps }}">{{ PAYMENT_STATUS_LABELS[ps] }}</span></td>
+      </tr>
+      {% else %}<tr><td colspan="10" class="muted" style="padding:16px">No entries{{ ' for these filters' if f.kind != 'all' or f.card != 'all' or f.payment != 'all' or f.office_id }}.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</section>
+
+<details class="card" id="new-entry" {{ 'open' if request.query_params.get('new') }}>
+  <summary style="cursor:pointer;font-weight:700;font-size:18px;min-height:44px;display:flex;align-items:center">+ New entry (walk-in customer)</summary>
+  <form method="post" action="/register/new" class="form-grid" style="margin-top:12px">
+    <label class="field">Customer name<input name="name" required></label>
+    <label class="field">Mobile number<input name="phone" inputmode="tel" required></label>
+    <label class="field">Work<select name="service">{% for s in services %}<option value="{{ s }}">{{ SERVICE_LABELS[s] }}</option>{% endfor %}</select></label>
+    <label class="field">RTO office<select name="office_id"><option value="">Not set</option>{% for o in offices %}<option value="{{ o.id }}" {{ 'selected' if f.office_id == o.id }}>{{ o.name }}</option>{% endfor %}</select></label>
+    <label class="field">Vehicle number<input name="vehicle_number" placeholder="TS07 EK 4521"></label>
+    <label class="field">Application number<input name="application_number"></label>
+    {% if user.is_owner %}
+    <label class="field">Total charge ₹<input name="total_charge" inputmode="numeric"></label>
+    <label class="field">Paid now ₹<input name="first_payment" inputmode="numeric"></label>
+    <label class="field">Paid by<select name="mode">{% for m in modes %}<option value="{{ m }}">{{ 'UPI' if m == 'upi' else m|capitalize }}</option>{% endfor %}</select></label>
+    {% endif %}
+    <label class="field" style="grid-column:1/-1">Note<input name="note"></label>
+    <div><button class="btn">Add entry</button></div>
+  </form>
+</details>
+{% endblock %}

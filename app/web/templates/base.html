@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}Office{% endblock %} · Vennela Associates</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+Telugu:wght@400;600&family=Noto+Sans+Devanagari:wght@400;600&display=swap">
+<link rel="stylesheet" href="/static/app.css?v={{ static_version() }}">
+</head>
+<body>
+{% block body %}
+<div class="layout">
+  <aside class="side">
+    <div class="brand">Vennela Associates</div>
+    <div class="tagline">RTA works &amp; insurance · Karmanghat</div>
+    <nav aria-label="Main">
+      <a href="/today" class="{{ 'active' if page == 'today' }}">Today</a>
+      <a href="/brain" class="{{ 'active' if page == 'brain' }}">Ravi's Brain</a>
+      <a href="/customers" class="{{ 'active' if page == 'customers' }}">Customers &amp; documents</a>
+      <a href="/calls" class="{{ 'active' if page == 'calls' }}">Calls</a>
+      <a href="/register" class="{{ 'active' if page == 'register' }}">Register</a>
+      <a href="/settings" class="{{ 'active' if page == 'settings' }}">Settings</a>
+    </nav>
+    {% if nav_status %}
+    <div class="status">
+      {% if nav_status.version %}Ravi's Brain <strong>v{{ nav_status.version }}</strong> · {{ nav_status.when }}
+      {% else %}Ravi's Brain <strong>not sent yet</strong>{% endif %}
+      {% if nav_status.unpublished %}<br>Changes waiting — <a href="/brain" style="color:#fff">Update Ravi</a>{% endif %}
+    </div>
+    {% endif %}
+    {% if user %}
+    <div class="me">
+      <span>{{ user.name }} · {{ user.role }}</span>
+      <form method="post" action="/logout"><button>Log out</button></form>
+    </div>
+    {% endif %}
+  </aside>
+  <main class="content">
+    {% if flash %}<div class="flash {{ flash_kind }}" role="status">{{ flash }}</div>{% endif %}
+    {% block content %}{% endblock %}
+  </main>
+</div>
+{% endblock %}
+</body>
+</html>

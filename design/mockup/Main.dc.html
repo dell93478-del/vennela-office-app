@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Today</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Noto+Sans+Telugu:wght@400;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;font-family:Inter,'Noto Sans Telugu',system-ui,sans-serif;color:#16201E;background:#F4F6F5}
+a{color:#0B6B64}a:hover{color:#084F4A}
+</style>
+</helmet>
+<div style="min-height: 100vh; display: flex; flex-wrap: wrap; align-items: stretch; background: #F4F6F5">
+  <nav aria-label="Main" style="flex: 1 1 210px; background: #10302D; color: #FFFFFF; padding: 24px 16px; box-sizing: border-box; display: flex; flex-direction: column; gap: 6px">
+    <div style="font-weight: 700; font-size: 18px; padding: 0 12px 4px">Vennela Associates</div>
+    <div style="font-size: 12px; color: #B9D3CF; padding: 0 12px 18px">RTA works &amp; insurance · Karmanghat</div>
+    <a href="Main.dc.html" style="color: #10302D; background: #FFFFFF; text-decoration: none; padding: 12px; border-radius: 8px; font-weight: 600; font-size: 15px">Today</a>
+    <a href="Brain.dc.html" style="color: #FFFFFF; text-decoration: none; padding: 12px; border-radius: 8px; font-size: 15px">Ravi's Brain</a>
+    <a href="Customer.dc.html" style="color: #FFFFFF; text-decoration: none; padding: 12px; border-radius: 8px; font-size: 15px">Customers &amp; documents</a>
+    <a href="Calls.dc.html" style="color: #FFFFFF; text-decoration: none; padding: 12px; border-radius: 8px; font-size: 15px">Calls</a>
+    <a href="Activity.dc.html" style="color: #FFFFFF; text-decoration: none; padding: 12px; border-radius: 8px; font-size: 15px">Register</a>
+    <div style="margin-top: 18px; padding: 12px; border-radius: 8px; background: #1B4642; font-size: 13px; line-height: 1.5; color: #DCEBE8">Ravi is <strong style="color: #8FE3C8">answering calls</strong><br>Forwarded from 98xxx xx210</div>
+  </nav>
+  <main style="flex: 999 1 560px; min-width: 0; padding: 28px 32px 40px; box-sizing: border-box; display: flex; flex-direction: column; gap: 22px">
+    <header style="display: flex; flex-wrap: wrap; gap: 16px; align-items: center; justify-content: space-between">
+      <div>
+        <div style="font-size: 13px; color: #5B6764">Sunday, 29 November · Sample data</div>
+        <h1 style="margin: 4px 0 0; font-size: 28px; font-weight: 700">Good morning, [OWNER NAME]</h1>
+      </div>
+      <label style="display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: #5B6764; flex: 0 1 320px">Search customer, phone or vehicle
+        <input type="search" placeholder="e.g. TS07 AB 1234" style="font: inherit; font-size: 15px; padding: 11px 12px; border: 1px solid #CBD3D0; border-radius: 8px; background: #FFFFFF; color: #16201E">
+      </label>
+    </header>
+
+    <section aria-label="Summary" style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px">
+      <div style="background: #FFFFFF; border: 1px solid #E2E6E4; border-radius: 12px; padding: 16px"><div style="font-size: 13px; color: #5B6764">Calls today</div><div style="font-size: 28px; font-weight: 700; margin-top: 4px">14</div><div style="font-size: 12px; color: #5B6764">Ravi answered 11</div></div>
+      <div style="background: #FDEDE4; border: 1px solid #F2C9B3; border-radius: 12px; padding: 16px"><div style="font-size: 13px; color: #8A3108">Callbacks due</div><div style="font-size: 28px; font-weight: 700; margin-top: 4px; color: #8A3108">{{openCount}}</div><div style="font-size: 12px; color: #8A3108">1 urgent</div></div>
+      <div style="background: #FFFFFF; border: 1px solid #E2E6E4; border-radius: 12px; padding: 16px"><div style="font-size: 13px; color: #5B6764">New requests</div><div style="font-size: 28px; font-weight: 700; margin-top: 4px">5</div><div style="font-size: 12px; color: #5B6764">2 waiting for documents</div></div>
+      <div style="background: #E3F1EF; border: 1px solid #BFDDD8; border-radius: 12px; padding: 16px"><div style="font-size: 13px; color: #0B5A54">RTO slots</div><div style="font-size: 28px; font-weight: 700; margin-top: 4px; color: #0B5A54">4</div><div style="font-size: 12px; color: #0B5A54">today 1 · tomorrow 3</div></div>
+    </section>
+
+    <section style="background: #FFFFFF; border: 1px solid #E2E6E4; border-radius: 12px; padding: 18px 20px">
+      <h2 style="margin: 0 0 12px; font-size: 18px">Call back (urgent first)</h2>
+      <div style="display: flex; flex-direction: column; gap: 10px">
+        <sc-for list="{{callbacks}}" as="c" hint-placeholder-count="3">
+          <div style="display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding: 12px; border: 1px solid #E2E6E4; border-radius: 10px; background: {{c.bg}}">
+            <div style="flex: 1 1 260px; min-width: 0">
+              <div style="font-weight: 600; font-size: 15px">{{c.name}} <span style="font-weight: 400; color: #5B6764">· {{c.phone}}</span></div>
+              <div style="font-size: 14px; color: #3E4A47; margin-top: 2px">{{c.reason}}</div>
+              <div style="font-size: 12px; color: #5B6764; margin-top: 4px">{{c.when}} · {{c.lang}}</div>
+            </div>
+            <sc-if value="{{c.urgent}}" hint-placeholder-val="{{ false }}"><span style="font-size: 12px; font-weight: 600; color: #8A3108; background: #FDEDE4; border: 1px solid #F2C9B3; padding: 4px 8px; border-radius: 999px">Urgent</span></sc-if>
+            <button type="button" onClick="{{c.toggle}}" style="font: inherit; font-size: 14px; font-weight: 600; min-height: 44px; padding: 0 16px; border-radius: 8px; border: 1px solid #0B6B64; background: {{c.btnBg}}; color: {{c.btnColor}}; cursor: pointer">{{c.btnLabel}}</button>
+          </div>
+        </sc-for>
+      </div>
+    </section>
+
+    <div style="display: flex; flex-wrap: wrap; gap: 22px">
+      <section style="flex: 1 1 380px; min-width: 0; background: #FFFFFF; border: 1px solid #E2E6E4; border-radius: 12px; padding: 18px 20px">
+        <h2 style="margin: 0 0 12px; font-size: 18px">New requests from Ravi</h2>
+        <div style="display: flex; flex-direction: column">
+          <a href="Customer.dc.html" style="text-decoration: none; color: #16201E; display: flex; justify-content: space-between; gap: 12px; padding: 12px 0; border-bottom: 1px solid #EEF1EF"><span><strong>Suresh Kumar</strong> · RC transfer<br><span style="font-size: 13px; color: #5B6764">TS07 EK 4521 · 3 of 6 documents</span></span><span style="font-size: 13px; color: #0B6B64; align-self: center">Open</span></a>
+          <a href="Customer.dc.html" style="text-decoration: none; color: #16201E; display: flex; justify-content: space-between; gap: 12px; padding: 12px 0; border-bottom: 1px solid #EEF1EF"><span><strong>Lakshmi Devi</strong> · Learner licence<br><span style="font-size: 13px; color: #5B6764">Two-wheeler · documents not sent</span></span><span style="font-size: 13px; color: #0B6B64; align-self: center">Open</span></a>
+          <a href="Customer.dc.html" style="text-decoration: none; color: #16201E; display: flex; justify-content: space-between; gap: 12px; padding: 12px 0; border-bottom: 1px solid #EEF1EF"><span><strong>Mohd. Imran</strong> · Challan<br><span style="font-size: 13px; color: #5B6764">TS08 HB 7781 · check amount</span></span><span style="font-size: 13px; color: #0B6B64; align-self: center">Open</span></a>
+          <a href="Customer.dc.html" style="text-decoration: none; color: #16201E; display: flex; justify-content: space-between; gap: 12px; padding: 12px 0"><span><strong>Praveen Reddy</strong> · Insurance renewal<br><span style="font-size: 13px; color: #5B6764">TS10 ED 0912 · all documents in</span></span><span style="font-size: 13px; color: #0B6B64; align-self: center">Open</span></a>
+        </div>
+      </section>
+      <section style="flex: 1 1 300px; min-width: 0; background: #FFFFFF; border: 1px solid #E2E6E4; border-radius: 12px; padding: 18px 20px">
+        <h2 style="margin: 0 0 12px; font-size: 18px">RTO slots</h2>
+        <div style="display: flex; flex-direction: column; gap: 10px; font-size: 14px">
+          <div style="padding: 10px 12px; border-radius: 8px; background: #E3F1EF"><strong>Today 11:30</strong> · Ramesh · DL test · Nagole track</div>
+          <div style="padding: 10px 12px; border-radius: 8px; background: #F4F6F5"><strong>Tomorrow 10:00</strong> · Anil · LL test · Uppal RTA</div>
+          <div style="padding: 10px 12px; border-radius: 8px; background: #F4F6F5"><strong>Tomorrow 10:30</strong> · Kavya · LL test · Uppal RTA</div>
+          <div style="padding: 10px 12px; border-radius: 8px; background: #F4F6F5"><strong>Tomorrow 12:00</strong> · Suresh · RC inspection</div>
+          <div style="font-size: 12px; color: #5B6764">Reminders go to customers on WhatsApp at 6 PM the day before.</div>
+        </div>
+      </section>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":1100}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { done: {} }; }
+  renderVals() {
+    const base = [
+      { id: 'a', name: 'Venkatesh', phone: '99xxx xx431', reason: 'Angry: licence not received after 2 months. Ravi could not find a status update.', when: 'Called 9:12 AM', lang: 'Telugu', urgent: true },
+      { id: 'b', name: 'Farhana', phone: '90xxx xx118', reason: 'Asked for you by name about insurance claim.', when: 'Called 9:40 AM', lang: 'Hindi', urgent: false },
+      { id: 'c', name: 'Srinivas', phone: '96xxx xx702', reason: 'Wants to know RC transfer fee. Ravi does not quote fees.', when: 'Called 10:05 AM', lang: 'Telugu', urgent: false }
+    ];
+    const done = this.state.done;
+    const callbacks = base.map((c) => ({
+      ...c,
+      bg: done[c.id] ? '#F4F6F5' : (c.urgent ? '#FFF8F4' : '#FFFFFF'),
+      btnLabel: done[c.id] ? 'Done ✓' : 'Mark called',
+      btnBg: done[c.id] ? '#0B6B64' : '#FFFFFF',
+      btnColor: done[c.id] ? '#FFFFFF' : '#0B6B64',
+      toggle: () => this.setState({ done: { ...done, [c.id]: !done[c.id] } })
+    }));
+    const openCount = base.filter((c) => !done[c.id]).length;
+    return { callbacks, openCount };
+  }
+}
+</script>
+</body>
+</html>

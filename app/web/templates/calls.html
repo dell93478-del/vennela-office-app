@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% block title %}Calls{% endblock %}
+{% block content %}
+<header class="page-head">
+  <div><div class="eyebrow">Every call Ravi answered</div><h1>Calls</h1></div>
+  <form method="get" class="inline-form" aria-label="Filters" style="flex:0 1 560px">
+    <input type="date" name="day" value="{{ f_day }}" aria-label="Date" style="flex:1 1 130px">
+    <select name="outcome" aria-label="Outcome" style="flex:1 1 130px"><option value="">All outcomes</option>
+      {% for o in outcomes %}<option value="{{ o }}" {{ 'selected' if o == f_outcome }}>{{ humanize(o)|capitalize }}</option>{% endfor %}</select>
+    <select name="language" aria-label="Language" style="flex:1 1 110px"><option value="">All languages</option>
+      {% for l in languages %}<option value="{{ l }}" {{ 'selected' if l == f_language }}>{{ LANGUAGE_NAMES[l] }}</option>{% endfor %}</select>
+    <label class="small" style="display:flex;align-items:center;gap:6px;min-height:44px"><input type="checkbox" name="callback" value="1" {{ 'checked' if f_callback == '1' }} style="width:auto;min-height:auto"> Needs callback</label>
+    <button class="btn outline">Filter</button>
+  </form>
+</header>
+
+{% macro outcome_class(c) %}{{ 'bad' if c.id in open_handoff_calls or c.outcome in ('handoff', 'dropped') else 'good' }}{% endmacro %}
+{% macro outcome_text(c) %}{{ 'Callback needed' if c.id in open_handoff_calls else humanize(c.outcome or 'answered')|capitalize }}{% endmacro %}
+
+<div class="row">
+  <section class="card flat col-side" aria-label="Call list">
+    {% for c in calls %}
+    <a class="call-btn {{ 'on' if sel and c.id == sel.id }}" href="?sel={{ c.id }}{% if f_outcome %}&outcome={{ f_outcome }}{% endif %}{% if f_language %}&language={{ f_language }}{% endif %}{% if f_callback %}&callback=1{% endif %}{% if f_day %}&day={{ f_day }}{% endif %}">
+      <span class="top"><strong style="font-size:15px">{{ (c.customer.name if c.customer and c.customer.name) or mask(c.from_phone) }}</strong><span class="tiny muted">{{ short_when(c.started_at or c.created_at) }}</span></span>
+      <span class="topic">{{ humanize(c.intent or 'call')|capitalize }}</span>
+      <span class="out {{ outcome_class(c) }}">{{ outcome_text(c) }}{% if c.language %} · {{ LANGUAGE_NAMES.get(c.language, c.language) }}{% endif %}{% if c.duration_s %} · {{ duration(c.duration_s) }}{% endif %}</span>
+    </a>
+    {% else %}<p class="muted" style="padding:10px">No calls{{ ' match these filters' if f_outcome or f_language or f_callback or f_day }}.</p>{% endfor %}
+  </section>
+
+  {% if sel %}
+  <section class="card col-main {{ 'detail-first' if detail_first }}" aria-label="Call detail" style="display:flex;flex-direction:column;gap:16px">
+    <div class="card-head" style="align-items:baseline;margin:0">
+      <h2 style="font-size:20px">{{ (sel.customer.name if sel.customer and sel.customer.name) or mask(sel.from_phone) }} · {{ humanize(sel.intent or 'call')|capitalize }}</h2>
+      {% if sel.customer %}<a href="/customers/{{ sel.customer.id }}" class="small">Open customer</a>{% endif %}
+    </div>
+    <div class="small muted" style="margin-top:-10px">{{ fmt_datetime(sel.started_at or sel.created_at) }} · {{ outcome_text(sel) }}{% if sel.sentiment %} · {{ sel.sentiment }}{% endif %}</div>
+    {% if sel.recording_url or sel.recording_path %}
+    <div class="player"><audio controls preload="none" src="/recordings/{{ sel.id }}"></audio><span class="small" style="color:var(--ink-2)">{{ duration(sel.duration_s) }}</span></div>
+    {% else %}<div class="player small muted">No recording{% if sel.duration_s %} · {{ duration(sel.duration_s) }}{% endif %}</div>{% endif %}
+    <div class="two">
+      <div class="box"><div class="k">SUMMARY</div><div style="font-size:14px">{{ sel.summary or 'No summary from the platform.' }}</div></div>
+      <div class="box next"><div class="k">NEXT STEP FOR YOU</div><div style="font-size:14px">{{ sel.next_step or ('Call back — see Today.' if sel.id in open_handoff_calls else 'Nothing needed.') }}</div></div>
+    </div>
+    <div>
+      <div class="box" style="border:0;padding:0"><div class="k">TRANSCRIPT</div></div>
+      <div class="list">
+        {% for l in sel.transcript %}
+        <div class="line"><span class="who {{ 'ravi' if l.speaker == 'ravi' }}">{{ 'Ravi' if l.speaker == 'ravi' else 'Tool' if l.speaker == 'tool' else 'Caller' }}</span>
+          <div style="flex:1;min-width:0"><div>{{ l.text }}</div>{% if l.en %}<div class="en">{{ l.en }}</div>{% endif %}</div></div>
+        {% else %}<p class="muted small" style="margin:0">No transcript.</p>{% endfor %}
+      </div>
+    </div>
+    {% if actions or linked %}
+    <div class="actions-box">
+      {% for a in actions %}{{ {'ravi_found_requests': 'Ravi looked up the caller', 'ravi_checked_status': 'Ravi checked request #' ~ a.request_id, 'request_created': 'Ravi created request #' ~ a.request_id, 'handoff_created': 'Callback created' ~ (' (urgent)' if a.after.urgent else '')}.get(a.action, humanize(a.action)) }}{% if not loop.last %} · {% endif %}{% endfor %}
+      {% for r in linked %}{% if actions or not loop.first %} · {% endif %}<a href="/customers/{{ r.customer_id }}#req-{{ r.id }}">{{ SERVICE_LABELS[r.service] }} #{{ r.id }}</a>{% endfor %}
+    </div>
+    {% endif %}
+  </section>
+  {% endif %}
+</div>
+{% endblock %}

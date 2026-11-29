@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Log in{% endblock %}
+{% block body %}
+<div class="login">
+  <div class="card">
+    <div class="brandbar"><div class="brand" style="padding:0">Vennela Associates</div><div class="tiny" style="color:var(--nav-muted)">Office app · RTA works &amp; insurance</div></div>
+    {% if flash %}<div class="flash {{ flash_kind }}" style="margin-bottom:12px">{{ flash }}</div>{% endif %}
+    <form method="post" action="/login" style="display:flex;flex-direction:column;gap:12px">
+      <label class="field">Email <input name="email" type="email" autocomplete="username" required></label>
+      <label class="field">Password <input name="password" type="password" autocomplete="current-password" required></label>
+      <button class="btn big">Log in</button>
+    </form>
+  </div>
+</div>
+{% endblock %}

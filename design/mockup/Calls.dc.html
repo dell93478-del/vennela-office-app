@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Calls</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Noto+Sans+Telugu:wght@400;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;font-family:Inter,'Noto Sans Telugu',system-ui,sans-serif;color:#16201E;background:#F4F6F5}
+a{color:#0B6B64}a:hover{color:#084F4A}
+</style>
+</helmet>
+<div style="min-height: 100vh; display: flex; flex-wrap: wrap; align-items: stretch; background: #F4F6F5">
+  <nav aria-label="Main" style="flex: 1 1 210px; background: #10302D; color: #FFFFFF; padding: 24px 16px; box-sizing: border-box; display: flex; flex-direction: column; gap: 6px">
+    <div style="font-weight: 700; font-size: 18px; padding: 0 12px 4px">Vennela Associates</div>
+    <div style="font-size: 12px; color: #B9D3CF; padding: 0 12px 18px">RTA works &amp; insurance · Karmanghat</div>
+    <a href="Main.dc.html" style="color: #FFFFFF; text-decoration: none; padding: 12px; border-radius: 8px; font-size: 15px">Today</a>
+    <a href="Brain.dc.html" style="color: #FFFFFF; text-decoration: none; padding: 12px; border-radius: 8px; font-size: 15px">Ravi's Brain</a>
+    <a href="Customer.dc.html" style="color: #FFFFFF; text-decoration: none; padding: 12px; border-radius: 8px; font-size: 15px">Customers &amp; documents</a>
+    <a href="Calls.dc.html" style="color: #10302D; background: #FFFFFF; text-decoration: none; padding: 12px; border-radius: 8px; font-weight: 600; font-size: 15px">Calls</a>
+    <a href="Activity.dc.html" style="color: #FFFFFF; text-decoration: none; padding: 12px; border-radius: 8px; font-size: 15px">Register</a>
+  </nav>
+  <main style="flex: 999 1 560px; min-width: 0; padding: 28px 32px 40px; box-sizing: border-box; display: flex; flex-direction: column; gap: 20px">
+    <header>
+      <div style="font-size: 13px; color: #5B6764">Every call Ravi answered · Sample data</div>
+      <h1 style="margin: 4px 0 0; font-size: 28px">Calls</h1>
+    </header>
+    <div style="display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start">
+      <section aria-label="Call list" style="flex: 1 1 300px; min-width: 0; background: #FFFFFF; border: 1px solid #E2E6E4; border-radius: 12px; padding: 10px">
+        <sc-for list="{{calls}}" as="c" hint-placeholder-count="5">
+          <button type="button" onClick="{{c.pick}}" style="display: block; width: 100%; text-align: left; font: inherit; border: 0; border-radius: 8px; padding: 12px; margin-bottom: 4px; background: {{c.bg}}; color: #16201E; cursor: pointer">
+            <span style="display: flex; justify-content: space-between; gap: 8px"><strong style="font-size: 15px">{{c.name}}</strong><span style="font-size: 12px; color: #5B6764">{{c.time}}</span></span>
+            <span style="display: block; font-size: 13px; color: #3E4A47; margin-top: 2px">{{c.topic}}</span>
+            <span style="display: block; font-size: 12px; margin-top: 4px; color: {{c.outColor}}">{{c.outcome}} · {{c.lang}} · {{c.dur}}</span>
+          </button>
+        </sc-for>
+      </section>
+
+      <section aria-label="Call detail" style="flex: 999 1 460px; min-width: 0; background: #FFFFFF; border: 1px solid #E2E6E4; border-radius: 12px; padding: 18px 20px; display: flex; flex-direction: column; gap: 16px">
+        <div style="display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px; align-items: baseline">
+          <h2 style="margin: 0; font-size: 20px">{{sel.name}} · {{sel.topic}}</h2>
+          <a href="Customer.dc.html" style="font-size: 14px">Open customer</a>
+        </div>
+        <div style="display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 10px; background: #F4F6F5">
+          <button type="button" aria-label="Play recording" style="width: 44px; height: 44px; border-radius: 999px; border: 0; background: #0B6B64; color: #FFFFFF; cursor: pointer; display: inline-flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.5v11l9-5.5z" fill="currentColor"></path></svg></button>
+          <div style="flex: 1; height: 6px; border-radius: 3px; background: #D5DCD9"><div style="width: 30%; height: 6px; border-radius: 3px; background: #0B6B64"></div></div>
+          <span style="font-size: 13px; color: #3E4A47">{{sel.dur}}</span>
+        </div>
+        <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px">
+          <div style="border: 1px solid #E2E6E4; border-radius: 10px; padding: 12px"><div style="font-size: 12px; font-weight: 600; color: #5B6764; margin-bottom: 4px">SUMMARY</div><div style="font-size: 14px; line-height: 1.5">{{sel.summary}}</div></div>
+          <div style="border: 1px solid #F2C9B3; background: #FFF8F4; border-radius: 10px; padding: 12px"><div style="font-size: 12px; font-weight: 600; color: #8A3108; margin-bottom: 4px">NEXT STEP FOR YOU</div><div style="font-size: 14px; line-height: 1.5">{{sel.next}}</div></div>
+        </div>
+        <div>
+          <div style="font-size: 12px; font-weight: 600; color: #5B6764; margin-bottom: 8px">TRANSCRIPT</div>
+          <div style="display: flex; flex-direction: column; gap: 10px">
+            <sc-for list="{{sel.lines}}" as="l" hint-placeholder-count="5">
+              <div style="display: flex; gap: 10px">
+                <span style="flex: 0 0 64px; font-size: 12px; font-weight: 600; color: {{l.color}}; padding-top: 2px">{{l.who}}</span>
+                <div style="flex: 1; min-width: 0"><div style="font-size: 15px">{{l.text}}</div><div style="font-size: 13px; color: #5B6764; margin-top: 2px">{{l.en}}</div></div>
+              </div>
+            </sc-for>
+          </div>
+        </div>
+        <div style="font-size: 13px; color: #3E4A47; background: #E3F1EF; border-radius: 8px; padding: 10px 12px">{{sel.actions}}</div>
+      </section>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":1100}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { sel: 0 }; }
+  renderVals() {
+    const R = '#0B6B64', C = '#3E4A47';
+    const data = [
+      { name: 'Suresh Kumar', time: 'Yesterday 6:02 PM', topic: 'RC transfer status', outcome: 'Answered', lang: 'Telugu', dur: '3:04', outColor: '#0B5A54',
+        summary: 'Suresh asked about his RC transfer for TS07 EK 4521. Ravi explained that the PUC and PAN cards are still missing and sent the list on WhatsApp.',
+        next: 'Wait for PUC and PAN. No call needed.',
+        actions: 'Ravi looked up request #118 · Sent WhatsApp: document checklist',
+        lines: [
+          { who: 'Caller', color: C, text: 'నా RC transfer ఎంత వరకు వచ్చింది?', en: 'How far has my RC transfer got?' },
+          { who: 'Ravi', color: R, text: 'ఒక్క నిమిషం సార్, చెక్ చేస్తాను. మీ form 29, 30 మరియు RC వచ్చాయి. PUC మరియు PAN ఇంకా రావాలి.', en: 'One minute sir, let me check. Your Forms 29, 30 and RC are in. PUC and PAN are still needed.' },
+          { who: 'Caller', color: C, text: 'సరే, రేపు పంపిస్తాను.', en: 'Okay, I will send them tomorrow.' },
+          { who: 'Ravi', color: R, text: 'థాంక్యూ సార్. లిస్ట్ WhatsApp లో పంపాను. అవి వచ్చాక slot బుక్ చేస్తాం.', en: 'Thank you sir. I sent the list on WhatsApp. Once they arrive we will book the slot.' }
+        ] },
+      { name: 'Venkatesh', time: 'Today 9:12 AM', topic: 'Licence not received', outcome: 'Callback needed', lang: 'Telugu', dur: '2:41', outColor: '#8A3108',
+        summary: 'Venkatesh is upset: he passed his driving test 2 months ago and has not received the card. Ravi had no recent stage update and promised a callback today.',
+        next: 'Call back today. Check the dispatch status on Sarathi.',
+        actions: 'Ravi looked up request #97 (stage not updated for 41 days) · Handoff marked urgent · WhatsApp: callback promise',
+        lines: [
+          { who: 'Caller', color: C, text: 'రెండు నెలలు అయింది, ఇంకా లైసెన్స్ రాలేదు!', en: 'It has been two months and the licence still hasn’t come!' },
+          { who: 'Ravi', color: R, text: 'అర్థమైంది సార్, ఇంత కాలం వేచి ఉండటం కష్టమే. నా దగ్గర లేటెస్ట్ అప్‌డేట్ లేదు. ఈరోజే మా వాళ్ళు చెక్ చేసి మీకు కాల్ చేస్తారు.', en: 'I understand sir, waiting this long is hard. I don’t have the latest update. He will check and call you today.' }
+        ] },
+      { name: 'Lakshmi Devi', time: 'Today 10:31 AM', topic: 'New learner licence', outcome: 'Request created', lang: 'Telugu', dur: '4:12', outColor: '#0B5A54',
+        summary: 'New learner licence request for a two-wheeler. Name, date of birth and preferred dates collected and confirmed.',
+        next: 'Wait for documents on WhatsApp, then apply.',
+        actions: 'Ravi created request #121 · Sent WhatsApp: request received + documents · Alert sent to you',
+        lines: [
+          { who: 'Caller', color: C, text: 'నాకు బైక్ లెర్నర్ లైసెన్స్ కావాలి.', en: 'I need a learner licence for a bike.' },
+          { who: 'Ravi', color: R, text: 'తప్పకుండా మేడం. మీ పూర్తి పేరు చెప్పగలరా?', en: 'Of course madam. Could you tell me your full name?' }
+        ] },
+      { name: 'Farhana', time: 'Today 9:40 AM', topic: 'Insurance claim', outcome: 'Callback needed', lang: 'Hindi', dur: '1:50', outColor: '#8A3108',
+        summary: 'Farhana asked to speak to the owner about an insurance claim.',
+        next: 'Call back when free.',
+        actions: 'Handoff created · WhatsApp: callback promise',
+        lines: [
+          { who: 'Caller', color: C, text: 'मुझे मालिक से बात करनी है, insurance claim के बारे में।', en: 'I want to talk to the owner about an insurance claim.' },
+          { who: 'Ravi', color: R, text: 'ज़रूर, वो आपको जल्दी कॉल करेंगे। क्या ये नंबर ठीक है?', en: 'Sure, he will call you soon. Is this number okay?' }
+        ] }
+    ];
+    const s = this.state.sel;
+    const calls = data.map((c, i) => ({ ...c, bg: i === s ? '#E3F1EF' : '#FFFFFF', pick: () => this.setState({ sel: i }) }));
+    return { calls, sel: data[s] };
+  }
+}
+</script>
+</body>
+</html>
