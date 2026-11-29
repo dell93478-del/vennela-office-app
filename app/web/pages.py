@@ -41,7 +41,7 @@ def login(request: Request, email: str = Form(...), password: str = Form(...), d
     ip = request.client.host if request.client else "?"
     if too_many_failures(ip):
         return back(request, "/login", "Too many attempts. Try again in 15 minutes.", "warn")
-    u = verify_login(db, email, password, ip)
+    u = verify_login(db, email, password.strip(), ip)  # copied passwords often carry a space
     if u is None:
         return back(request, "/login", "Wrong email or password.", "warn")
     request.session.clear()

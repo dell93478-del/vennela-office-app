@@ -53,9 +53,10 @@ def main() -> None:
     db_dir = Path(url.split("sqlite:///", 1)[1]).resolve().parent if url.startswith("sqlite:///") else ROOT / "data"
     out = db_dir / "demo_logins.txt"
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text("Demo logins (local only — do not share)\n"
-                   f"owner@vennela.local  {pw_owner}   (role: owner)\n"
-                   f"dell@vennela.local   {pw_builder}   (role: builder)\n", encoding="utf-8")
+    out.write_text("Demo logins for http://localhost:8000 (local only — do not share)\n\n"
+                   f"Email:     owner@vennela.local\nPassword:  {pw_owner}\nRole:      owner — can do everything\n\n"
+                   f"Email:     dell@vennela.local\nPassword:  {pw_builder}\nRole:      builder — no payments, no deleting customers\n",
+                   encoding="utf-8")
     save_biz(db, {"owner_phone": "+919000000099"})  # demo owner alert number (fake)
     db.commit()
 
