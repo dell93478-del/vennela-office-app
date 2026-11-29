@@ -358,6 +358,8 @@ def publish(db: Session, *, who: str, actor: str, note: str | None) -> BrainVers
 
     content = publishable(db)
     problems = publish_problems(content)
+    if get_biz(db).owner_name == "Owner":
+        problems.append("Set your name in Settings first — Ravi tells callers who will call them back.")
     if problems:
         raise PublishBlocked(problems)
     prompt = build_prompt(db, content)

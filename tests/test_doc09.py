@@ -204,6 +204,31 @@ def test_customer_delete_keeps_shared_phone(db, owner):
     assert "Kiran" not in blob
 
 
+def test_deleting_second_party_scrubs_other_request_and_audit(agent, owner, db):
+    r = agent.post("/api/agent/create_request", json={
+        "service": "rc_transfer", "phone": PHONE, "customer_name": "Suresh Kumar",
+        "fields": {"vehicle_number": "TS07EK4521", "seller_name": "Suresh Kumar", "buyer_name": "Naveen Goud",
+                   "buyer_phone": "9000000050", "vehicle_type": "bike", "rto_office": "Uppal"}}).json()
+    req = db.get(Request, r["request_id"])
+    buyer = req.party("buyer")
+    owner.post(f"/customers/{buyer.id}/delete", data={"confirm": "DELETE"})
+    db.expire_all()
+    req = db.get(Request, r["request_id"])
+    assert req is not None and req.customer.name == "Suresh Kumar"  # the seller's work stays
+    blob = req.fields_json + "".join((a.before_json or "") + (a.after_json or "") for a in db.query(Activity))
+    blob += "".join(m.body or "" for m in db.query(WhatsAppMessage))
+    assert "Naveen" not in blob and "9000000050" not in blob
+    assert db.query(Contact).filter_by(phone="+919000000050").count() == 0
+
+
+def test_update_ravi_blocked_until_owner_name_set(db, monkeypatch):
+    from app.config import get_settings
+    from app.domain import brain
+    monkeypatch.setattr(get_settings(), "owner_name", "")
+    with pytest.raises(brain.PublishBlocked, match="Set your name"):
+        brain.publish(db, who="x", actor="owner", note=None)
+
+
 def test_agent_response_schema_has_no_money_fields(agent, db):
     """Schema-level check: the tool API's declared inputs and every key it returns are money-free."""
     from app.api import agent as agent_api

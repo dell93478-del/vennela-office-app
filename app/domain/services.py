@@ -623,10 +623,34 @@ def delete_customer_data(db: Session, customer_id: int, *, actor: str, who: str 
     db.query(Payment).filter(Payment.request_id.in_(req_ids)).update({Payment.reverses_payment_id: None}, synchronize_session=False)
     db.query(Payment).filter(Payment.request_id.in_(req_ids)).delete(synchronize_session=False)
     db.query(RequestParty).filter(or_(RequestParty.request_id.in_(req_ids), RequestParty.customer_id == c.id)).delete(synchronize_session=False)
-    # Other people's requests that mention this customer: remove the name from their details.
+    # Other people's requests that mention this customer (e.g. as RC buyer): remove their name and
+    # phone numbers from those requests' details and from those requests' audit rows.
+    pii_phones = {lk.contact.phone for lk in c.links}
+
+    def scrub(v):
+        if isinstance(v, dict):
+            return {k: scrub(x) for k, x in v.items()}
+        if isinstance(v, list):
+            return [scrub(x) for x in v]
+        if isinstance(v, str) and ((name and _same_name(v, name)) or normalize_phone(v) in pii_phones):
+            return "[deleted]"
+        return v
+
+    other_ids = [r.id for r in other_reqs] or [-1]
     for r in other_reqs:
-        if name:
-            r.fields = {k: ("[deleted]" if isinstance(v, str) and _same_name(v, name) else v) for k, v in r.fields.items()}
+        r.fields = scrub(r.fields)
+    needles = ([name] if name else []) + sorted(pii_phones) + [p[3:] for p in pii_phones if p.startswith("+91")]
+    for m in db.query(WhatsAppMessage).filter(WhatsAppMessage.related_request_id.in_(other_ids)).all():
+        for attr in ("body", "params_json"):
+            text = getattr(m, attr) or ""
+            for needle in needles:
+                text = re.sub(re.escape(needle), "[deleted]", text, flags=re.I)
+            setattr(m, attr, text)
+    for a in db.query(Activity).filter(Activity.request_id.in_(other_ids)).all():
+        if a.before_json:
+            a.before_json = json.dumps(scrub(a.before), ensure_ascii=False, default=str)
+        if a.after_json:
+            a.after_json = json.dumps(scrub(a.after), ensure_ascii=False, default=str)
     db.query(Request).filter(Request.contact_id.in_(orphan_ids), Request.id.notin_(req_ids)).update(
         {Request.contact_id: None}, synchronize_session=False)
     db.query(Request).filter(Request.id.in_(req_ids)).delete(synchronize_session=False)

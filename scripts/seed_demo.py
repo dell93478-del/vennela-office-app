@@ -70,7 +70,11 @@ def main() -> None:
 
     # ---------------- Ravi's Brain v1
     brain.save_draft(db, brain.seed_content(), actor="system", who="seed", what="seed")
-    brain.publish(db, who="seed", actor="system", note="Starting draft (document lists from public guides)")
+    try:
+        brain.publish(db, who="seed", actor="system", note="Starting draft (document lists from public guides)")
+    except brain.PublishBlocked as e:
+        db.rollback()
+        print("Ravi's Brain left as a draft:", e.problems[0])
 
     n = [0]
 

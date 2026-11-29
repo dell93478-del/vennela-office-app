@@ -36,7 +36,8 @@ def brain_page(request: Request, svc: str = "rc_transfer", user: CurrentUser = l
                   stages=flow_for(db, svc), stage_label=stage_label,
                   versions=versions, unpublished=brain.has_unpublished_changes(db),
                   greeting_warnings=brain.greeting_warnings(draft["greeting"]),
-                  problems=brain.publish_problems(brain.publishable(db)), locked=brain.LOCKED_RULES_SHORT, notices=notices,
+                  problems=brain.publish_problems(brain.publishable(db)) + (["Set your name in Settings first — Ravi tells callers who will call them back."] if get_biz(db).owner_name == "Owner" else []),
+                  locked=brain.LOCKED_RULES_SHORT, notices=notices,
                   today=local_today(), published=db.get(BrainVersion, published) if published else None,
                   prompt_len=len(prompt), too_long=brain.prompt_too_long(prompt), biz=get_biz(db))
 
