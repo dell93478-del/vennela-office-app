@@ -170,14 +170,19 @@ def settings_page(request: Request, user: CurrentUser = login_required, db: Sess
 def settings_save(request: Request, business_name: str = Form(...), owner_name: str = Form(...),
                   owner_phone: str = Form(""), area: str = Form(""), city: str = Form(""),
                   working_hours: str = Form("10:00-19:00"), default_language: str = Form("te"),
-                  card_ready_auto: str = Form("off"), user: CurrentUser = login_required, db: Session = Depends(get_db)):
+                  card_ready_auto: str = Form("off"), document_retention_days: str = Form("180"),
+                  recording_retention_days: str = Form("180"), user: CurrentUser = login_required, db: Session = Depends(get_db)):
     phone = normalize_phone(owner_phone) if owner_phone.strip() else ""
     if owner_phone.strip() and not phone:
         return back(request, "/settings", "Owner phone is not a valid mobile number.", "warn")
     values = dict(business_name=business_name.strip(), owner_name=owner_name.strip(), owner_phone=phone,
                   area=area.strip(), city=city.strip(), working_hours=working_hours.strip(),
                   default_language=default_language if default_language in LANGUAGES else "te",
-                  card_ready_auto="on" if card_ready_auto == "on" else "off")
+                  card_ready_auto="on" if card_ready_auto == "on" else "off",
+                  document_retention_days=document_retention_days.strip(), recording_retention_days=recording_retention_days.strip())
+    for k in ("document_retention_days", "recording_retention_days"):
+        if not values[k].isdigit() or not 30 <= int(values[k]) <= 3650:
+            return back(request, "/settings", "Keep periods must be between 30 and 3650 days.", "warn")
     changed = save_biz(db, values)
     if changed:
         activity.log(db, actor=user.role, who=user.name, action="settings_changed", entity="settings",

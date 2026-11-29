@@ -1,85 +1,82 @@
-# RTO Agent — business backend
+# Vennela Associates — Ravi agent backend + office app
 
-This is the backend from spec doc 06: customers, requests, stages, handoffs, the knowledge base,
-the tool API the hosted voice agent (Bolna AI or Sarvam Voice Agents) calls during a call,
-WhatsApp triggers, and the owner dashboard.
+Spec: `CLAUDE.md`, `docs/00–09` (doc 09 overrides; `docs/SRS.md` is referenced but **not in this folder yet**),
+UI reference `design/mockup/`. The voice conversation runs on an external platform (doc 06); this repo is
+everything else: Ravi's tool API, call webhooks, WhatsApp, and the owner's office app.
 
-The voice side is not here: phone number, speech, voice, interruptions and recording come from the
-platform (doc 06 replaces the self-built Exotel/Sarvam pipeline from docs 02/05).
-
-## Run locally (Windows / PowerShell)
+## Run it locally (Windows / PowerShell)
 
 ```powershell
 py -3.11 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
-copy .env.example .env          # then fill AGENT_API_SECRET, DASHBOARD_USERS, SESSION_SECRET, OWNER_*
-.\.venv\Scripts\python.exe scripts\hash_password.py owner   # paste the output into DASHBOARD_USERS
-.\.venv\Scripts\python.exe scripts\seed.py                   # optional demo data
-.\.venv\Scripts\python.exe -m uvicorn app.main:app --reload --port 8000
+copy .env.example .env     # fill SESSION_SECRET, FILE_ENCRYPTION_KEY, VOICE_TOOL_SECRET, OWNER_NAME, OWNER_PHONE
+.\.venv\Scripts\python.exe scripts\seed_demo.py      # optional demo data; logins go to data\demo_logins.txt
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --port 8000
 ```
 
-Dashboard: http://localhost:8000/dashboard/ · API docs: http://localhost:8000/docs · Tests: `.\.venv\Scripts\python.exe -m pytest -q`
+Open http://localhost:8000 and log in. For a real login instead of the demo ones:
+`python scripts/create_user.py owner you@example.com "Your Name"` (password asked twice, stored with Argon2).
+The database is migrated automatically on start (Alembic). Tests: `.\.venv\Scripts\python.exe -m pytest -q`.
 
-## Tool API for the voice platform
+## Office app (doc 07 + doc 09)
 
-Every call needs the header `X-Agent-Secret: <AGENT_API_SECRET>` (or `Authorization: Bearer …`).
-Only `/webhooks/voice/call_ended` also accepts `?secret=` in the URL, for platforms whose webhooks
-cannot send headers; the value is masked in uvicorn's access log. Bodies are JSON. Business
-problems return HTTP 200 with `ok: false`. Every response has a short English `say` sentence the
-agent can speak (translated). If a status result has `must_handoff: true`, the agent must call
-`handoff_to_owner`.
+| Page | What it does |
+|---|---|
+| **Today** | Calls today, callbacks (urgent / normal / low, "Mark called"), **New from Ravi — review** (Confirm), requests waiting for documents, slots today/tomorrow, search, **+ New entry** |
+| **Ravi's Brain** | Greeting te/hi/en (must say AI + recorded), per service: **stages**, documents, typical time, how Ravi explains it, per-stage time and follow-up days; FAQ; notices with dates; office info; locked safety rules; **Update Ravi** → version + prompt to copy (or push via adapter); versions with diff and restore |
+| **Customers & documents** | People (a phone can belong to several people; RC transfers record seller + buyer); per request: stage tracker for that service, move to next stage (slot / tracking inputs, WhatsApp sent automatically), document vault (Missing → Received → Verified → Sent to RTO → Original returned), encrypted uploads, history; delete customer (owner only) |
+| **Calls** | List with filters; recording, summary, next step, transcript with English lines, what Ravi did |
+| **Register** | Office tabs, summary (cards at office, ready, on hold, balance to collect), filters, CSV export; detail: payments timeline, add payment / balance paid in full, **reverse** a payment or record an **adjustment** (note required — payments are never edited or deleted), card received, hand over (blocked while balance due; owner may hand over with a typed reason, audited), Send receipt / Send balance reminder on WhatsApp (only when pressed) |
+| **Settings** | Business name, owner name/phone, hours, language, card-ready WhatsApp on/off, how long to keep scans and recordings |
 
-| Endpoint | Body | Notes |
-|---|---|---|
-| `POST /api/agent/find_customer_requests` | `phone?, vehicle_number?, application_number?, name?` | vehicle/app number win over phone; asks "which one" if several |
-| `POST /api/agent/get_request_status` | `request_id` | only source for status; slot only when booked; tracking last 4 only; `timeline_hint`/`is_stale` from `timelines.yaml` |
-| `POST /api/agent/create_request` | `service, fields, phone, customer_name?, language?, call_id?` | checks required fields per service, rejects Aadhaar/OTP/card/UPI, ignores retries within 15 min; sends `request_received` + `owner_new_request` |
-| `POST /api/agent/update_request_fields` | `request_id, fields` | adds details only; cannot change stage, slot, amount or tracking |
-| `POST /api/agent/handoff_to_owner` | `phone, reason, urgent?, note?, request_id?, call_id?` | urgent forced for anger/complaints and slots within 48 h; sends `owner_handoff` + `callback_promise` |
-| `POST /api/agent/get_document_checklist` | `service` | from `documents.yaml` |
-| `GET  /api/agent/knowledge` | – | knowledge as markdown |
-| `POST /webhooks/voice/call_ended` | the platform's payload | common key names accepted, raw payload stored; new-service call with no request creates a handoff |
+Roles: **owner** — everything; **builder** — everything except money (view only) and deleting customers.
+Every change writes an audit row (`activity`) with before/after.
 
-`python scripts/build_prompt.py` prints the system prompt (doc 03, adapted for the tool API)
-with business details and the current knowledge filled in, ready to paste into the platform.
-Re-run and re-paste it after the owner changes the knowledge.
+## Ravi's tool API (doc 04)
 
-### Platform setup checklist
+Header `X-Tool-Secret: <VOICE_TOOL_SECRET>` (alias `X-Agent-Secret`, or `Authorization: Bearer`). Requests go
+through the voice-platform adapter (`VOICE_PLATFORM`): `generic_json` works; `huskyvoice`, `sarvam`, `bolna`
+are stubs until the platform's formats are confirmed. Responses carry a speakable `say_hint` and **never any
+money field**.
 
-- **Disclosure (golden rule 6):** set the platform's welcome / first message to the disclosure in
-  te, hi and en: "Namaste, this is the AI assistant for {business}. This call is recorded to serve
-  you better. How can I help you?" The prompt also tells the agent to say it first.
-- **Caller number:** pass the caller's number into the prompt's `{caller_phone}` variable.
-- **Post-call extraction** must fill these fields in the `call_ended` webhook, with exactly these values,
-  or the "nothing is lost" handoff (doc 04) cannot fire:
-  - `intent`: `ll` | `dl` | `rc_transfer` | `challan` | `other` (a new service) or `status` | `info` | `handoff`
-  - `outcome`: `request_created` | `status_answered` | `handoff` | `info_only` | `dropped`
-  - `sentiment`: `calm` | `worried` | `angry`
-  - `language`: `te` | `hi` | `en` (`te-IN`, `Telugu` etc. are also accepted)
-  - plus `call_id`, caller `phone`, `transcript`, `summary`, `recording_url`, `duration`
-- Pass `call_id` to `create_request` and `handoff_to_owner` too, so they are linked to the call.
+| Endpoint | Notes |
+|---|---|
+| `POST /api/agent/find_customer_requests` | by phone → every request of every customer linked to that phone (asks "which one" if several); or by vehicle / application no. / name |
+| `POST /api/agent/get_request_status` | stage, stage date, slot, tracking last 4, card status, timeline hint, `is_stale`, `should_handoff` |
+| `POST /api/agent/create_request` | 400 + `missing_fields` if incomplete; Aadhaar/PAN/OTP/card/UPI values stripped, never stored; creates parties; request is **pending review** |
+| `POST /api/agent/update_request_fields` | adds details only (no stage, slot, tracking or money) |
+| `POST /api/agent/get_document_checklist` | from the published Brain |
+| `POST /api/agent/handoff_to_owner` | `urgent: bool` or `priority`; alerts owner + callback promise on WhatsApp |
+| `POST /webhooks/voice/call_ended` | stores call, transcript, recording URL; duplicate events ignored; new need without a request → callback |
 
-## What the owner must fill before going live
+`python scripts/simulate_call.py` plays a call against a running server. `python scripts/build_prompt.py`
+prints the prompt Ravi would get from the current draft.
 
-Knowledge lives in `data/knowledge/` (with the DB, so it is backed up and survives rebuilds). On
-first start it is copied from the templates in `app/agent/knowledge/`. Every file is a placeholder
-marked **OWNER TO FILL**. The agent reads it
-to callers, so nothing was made up: no timelines, documents, offices or FAQ answers.
-Two values are defaults to confirm: `stale_after_days.default: 7`, and `rules.dl_min_days_after_ll: 30`
-(from the spec). Edit them on the dashboard Knowledge page; YAML is checked before saving.
+**Platform setup checklist:** set the first message to the Brain greeting (AI + recorded); pass the caller's
+number; if the platform can call tools, point them at the endpoints above with the secret header; post call
+summaries to `call_ended` with `intent` (`ll` | `dl` | `rc_transfer` | … | `status` | `other`), `outcome`,
+`sentiment` (`calm` | `worried` | `angry`), `language`, `next_step`, `transcript`, `recording_url`.
+If it can't call tools mid-call (doc 09 C15), Ravi runs from the prompt alone and `call_ended` still creates callbacks.
 
-## Not done yet / decisions left
+## Data rules
 
-- **WhatsApp provider**: `WA_PROVIDER=log` records every message (dashboard shows them) but sends nothing.
-  Add a class in `app/messaging/providers.py` once Interakt / AiSensy / Gupshup / Meta is chosen.
-  Incoming WhatsApp documents need that provider's webhook too.
-- **Platform payload formats** (Bolna / Sarvam) are not verified: `call_ended` accepts common key
-  names and keeps the raw payload; check it after the first real call.
-- The 20 conversation scenarios in doc 05 test the LLM's behaviour and need the platform; the tests
-  here cover the backend rules they rely on (no invented status/amount/slot, sensitive data rejected,
-  handoffs, stale detection, WhatsApp triggers).
-- No post-call LLM summary of our own: the summary comes from the platform's webhook.
-- Callback promises use working hours only, not working days: on Saturday evening the agent says
-  "tomorrow morning" even if Sunday is closed. Add holidays/weekly off to Settings if that matters.
-- DB tables are created at startup (`create_all`); add Alembic when the schema starts changing in production.
-- Deployment (India-region VPS, Caddy HTTPS, daily backup of `data/` and `recordings/`) not set up yet.
+- Money is integer rupees; totals are always computed from payment rows.
+- Stages and documents are per service (`service_types`). The office uses them immediately; Ravi's answers
+  use the version saved by **Update Ravi**. A stage that requests are currently in can't be removed.
+- Scans are encrypted with `FILE_ENCRYPTION_KEY` (dev: a key file is created in `data/`). **Back the key up**.
+  Scans are deleted *N* days after the work is done (Settings, default 180); recordings after *N* days; transcripts kept.
+- Daily jobs at 18:00 IST: slot reminders, scan and recording clean-up. Failed WhatsApp sends retry every
+  2 minutes with backoff, at most 3 attempts.
+- Backups: `python scripts/backup.py` (SQLite online backup + files folder, keeps 14). Copy `backups/`
+  off the server. Postgres: `pg_dump` (see the script). Monthly restore test is manual.
+
+## Not done / decisions left
+
+- **SRS.md is not in `docs/`** — business rules, phase order and SRS §19 acceptance criteria are not checked against it yet.
+- WhatsApp provider: only `console` (records, sends nothing). Meta/BSP adapters, the incoming webhook
+  (signature check, media download → document vault) and template approval are not done.
+- Voice platform adapters other than `generic_json`; pushing the prompt by API.
+- PostgreSQL: column types are portable, but only SQLite has been run.
+- Docker Compose + Caddy deployment, off-server backup copy, health alerts.
+- Portal Helper (doc 08) — later phase.
+- HTMX is not used (plain forms + a little JavaScript); fonts load from Google Fonts.

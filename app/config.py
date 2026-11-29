@@ -39,6 +39,7 @@ class Settings(BaseSettings):
     # Office app login
     session_secret: str = ""
     cookie_secure: bool = False  # true in production (HTTPS only)
+    session_hours: int = 12      # login expires after this many hours without use
 
     # WhatsApp: console = record in DB/log only, nothing sent
     whatsapp_provider: str = Field(default="console", validation_alias=AliasChoices("WHATSAPP_PROVIDER", "WA_PROVIDER"))
@@ -46,7 +47,8 @@ class Settings(BaseSettings):
     # Daily jobs
     reminder_scheduler: bool = True
     reminder_hour: int = 18
-    document_retention_days: int = 180
+    document_retention_days: int = 180   # scans: deleted this long after the job is done (doc 09 E21)
+    recording_retention_days: int = 180  # call recordings (doc 09 E20); transcripts/summaries are kept
 
 
 @lru_cache

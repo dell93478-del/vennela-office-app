@@ -60,13 +60,13 @@ async def lifespan(app: FastAPI):
         db.close()
     if not settings.voice_tool_secret:
         log.warning("VOICE_TOOL_SECRET is not set: the tool API will reject every call")
-    task = None
+    tasks = []
     if settings.reminder_scheduler:
-        from app.messaging.scheduler import daily_loop
+        from app.messaging.scheduler import daily_loop, retry_loop
 
-        task = asyncio.create_task(daily_loop())
+        tasks = [asyncio.create_task(daily_loop()), asyncio.create_task(retry_loop())]
     yield
-    if task:
+    for task in tasks:
         task.cancel()
 
 
@@ -78,7 +78,7 @@ def create_app() -> FastAPI:
         log.warning("SESSION_SECRET is not set: using a random one (logins reset on restart)")
         session_secret = secrets.token_urlsafe(32)
     app.add_middleware(SessionMiddleware, secret_key=session_secret, same_site="lax",
-                       https_only=settings.cookie_secure, max_age=60 * 60 * 24 * 14)
+                       https_only=settings.cookie_secure, max_age=settings.session_hours * 3600)
     app.mount("/static", StaticFiles(directory=Path(__file__).parent / "web" / "static"), name="static")
     app.include_router(agent_api.router)
     app.include_router(webhooks.router)

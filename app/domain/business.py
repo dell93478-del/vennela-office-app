@@ -21,6 +21,8 @@ class Biz:
     working_hours: str
     default_language: str
     card_ready_auto: str  # "on" | "off": send card_ready WhatsApp when a card reaches the office
+    document_retention_days: str
+    recording_retention_days: str
 
 
 SETTING_KEYS = [f.name for f in fields(Biz)]
@@ -48,6 +50,12 @@ def save_biz(db: Session, values: dict) -> dict:
             else:
                 row.value = str(values[k])
     return changed
+
+
+def retention_days(db: Session, kind: str) -> int:
+    """kind: 'document' | 'recording'. Owner can change these in Settings (doc 09 E)."""
+    raw = getattr(get_biz(db), f"{kind}_retention_days", "") or ""
+    return int(raw) if str(raw).isdigit() and int(raw) > 0 else 180
 
 
 def parse_working_hours(text: str) -> tuple[time, time]:

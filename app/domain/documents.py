@@ -11,11 +11,12 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 from cryptography.fernet import Fernet, InvalidToken
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, object_session
 
 from app.config import get_settings
 from app.db.models import Contact, Document, Request, WhatsAppMessage
 from app.domain import activity
+from app.domain.business import retention_days
 from app.domain.stages import documents_live
 from app.timeutil import utcnow
 
@@ -136,7 +137,7 @@ def store_file(db: Session, req: Request, *, data: bytes, mime: str, filename: s
         doc.status = "received"
     doc.received_at = doc.received_at or utcnow()
     if req.done_at:
-        doc.delete_after = req.done_at + timedelta(days=get_settings().document_retention_days)
+        doc.delete_after = req.done_at + timedelta(days=retention_days(db, "document"))
     activity.log(db, actor=actor, who=who, action="document_uploaded", entity="document", entity_id=doc.id,
                  request_id=req.id, customer_id=req.customer_id, before=before,
                  after={"label": doc.label, "status": doc.status, "source": source, "mime": mime})
@@ -172,7 +173,8 @@ def mark_job_done(req: Request) -> None:
     """Called when a request reaches a terminal stage / card handed over."""
     if req.done_at is None:
         req.done_at = utcnow()
-    keep = timedelta(days=get_settings().document_retention_days)
+    db = object_session(req)
+    keep = timedelta(days=retention_days(db, "document") if db else get_settings().document_retention_days)
     for d in req.documents:
         if d.file_path and d.delete_after is None:
             d.delete_after = req.done_at + keep
@@ -192,6 +194,24 @@ def delete_expired(db: Session, now: datetime | None = None) -> int:
         d.file_path, d.status = None, "deleted"
     db.commit()
     return len(docs)
+
+
+def delete_old_recordings(db: Session, now: datetime | None = None) -> int:
+    """Recordings older than the retention period: delete our copy and drop the platform link.
+    Transcripts and summaries are kept (doc 09 E20)."""
+    from app.db.models import Call
+
+    cutoff = (now or utcnow()) - timedelta(days=retention_days(db, "recording"))
+    calls = (db.query(Call).filter(Call.created_at < cutoff)
+             .filter((Call.recording_path.isnot(None)) | (Call.recording_url.isnot(None))).all())
+    for c in calls:
+        if c.recording_path:
+            _remove(c.recording_path)
+        c.recording_path, c.recording_url = None, None
+        activity.log(db, actor="system", action="recording_deleted", entity="call", entity_id=c.id, call_id=c.id,
+                     contact_id=c.contact_id, after={"older_than_days": retention_days(db, "recording")})
+    db.commit()
+    return len(calls)
 
 
 # ---------------------------------------------------------------- incoming WhatsApp media

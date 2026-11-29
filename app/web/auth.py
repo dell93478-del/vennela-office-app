@@ -1,10 +1,12 @@
-"""Office app login: users table (owner | builder), bcrypt, session cookie, rate-limited."""
+"""Office app login: users table (owner | builder), Argon2 password hashes (doc 09 A2), expiring
+session cookie, rate-limited login."""
 from __future__ import annotations
 
 import time
 from dataclasses import dataclass
 
-import bcrypt
+from argon2 import PasswordHasher
+from argon2.exceptions import InvalidHashError, VerificationError
 from fastapi import Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 
@@ -14,6 +16,7 @@ from app.db.models import User
 _failures: dict[str, list[float]] = {}
 MAX_FAILURES = 10
 WINDOW_S = 15 * 60
+_hasher = PasswordHasher()
 
 
 @dataclass
@@ -28,7 +31,7 @@ class CurrentUser:
 
 
 def hash_password(password: str) -> str:
-    return bcrypt.hashpw(password.encode(), bcrypt.gensalt()).decode()
+    return _hasher.hash(password)
 
 
 def create_user(db: Session, *, name: str, email: str, password: str, role: str) -> User:
@@ -52,12 +55,15 @@ def verify_login(db: Session, email: str, password: str, ip: str) -> User | None
     ok = False
     if u:
         try:
-            ok = bcrypt.checkpw(password.encode(), u.password_hash.encode())
-        except ValueError:
+            ok = _hasher.verify(u.password_hash, password)
+        except (VerificationError, InvalidHashError):
             ok = False
     if not ok:
         _failures.setdefault(ip, []).append(time.time())
         return None
+    if _hasher.check_needs_rehash(u.password_hash):
+        u.password_hash = _hasher.hash(password)
+        db.commit()
     return u
 
 

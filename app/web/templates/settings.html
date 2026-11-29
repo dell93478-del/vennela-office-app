@@ -13,6 +13,9 @@
     <select name="default_language">{% for l in languages %}<option value="{{ l }}" {{ 'selected' if l == biz.default_language }}>{{ LANGUAGE_NAMES[l] }}</option>{% endfor %}</select></label>
   <label class="small" style="display:flex;gap:8px;align-items:center;grid-column:1/-1"><input type="checkbox" name="card_ready_auto" value="on" {{ 'checked' if biz.card_ready_auto == 'on' }} style="width:auto;min-height:auto">
     Send the customer a WhatsApp automatically when their card reaches our office</label>
+  <label class="field">Keep document scans for (days after the work is done)<input name="document_retention_days" value="{{ biz.document_retention_days }}" inputmode="numeric"></label>
+  <label class="field">Keep call recordings for (days)<input name="recording_retention_days" value="{{ biz.recording_retention_days }}" inputmode="numeric"></label>
+  <p class="small muted" style="grid-column:1/-1;margin:0">Transcripts, summaries, customers, requests, payments and the audit log are kept until you delete a customer.</p>
   <div><button class="btn">Save</button></div>
 </form>
 <p class="small muted">Server time now: {{ now.strftime('%d %b %Y %H:%M') }} IST</p>
