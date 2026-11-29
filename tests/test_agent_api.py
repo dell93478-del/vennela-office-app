@@ -96,7 +96,7 @@ def test_status_slot_booked_returns_date_time_place(agent, db):
 # 6
 def test_status_dispatched_returns_tracking_last4_only(agent, db):
     rid = create(agent, "dl", DL).json()["request_id"]
-    services.change_stage(db, db.get(Request, rid), "dispatched", tracking_number="EK123456789IN")
+    services.change_stage(db, db.get(Request, rid), "posted", tracking_number="EK123456789IN")
     out = status(agent, rid)
     assert out["tracking_last4"] == "89IN" and "EK123456789IN" not in json.dumps(out)
     assert out["timeline_hint"] == "7 to 10 days" and "7 to 10 days" in out["say_hint"]
@@ -201,7 +201,7 @@ def test_call_ended_generic_json_stored_and_linked(agent, db):
         "transcript": [{"role": "assistant", "content": "Namaskaram"}, {"role": "user", "content": "Naa licence?", "en": "My licence?"}]}).json()
     from app.db.models import Call
     call = db.get(Call, out["call_id"])
-    assert call.customer_id == db.query(Customer).one().id and call.language == "te" and call.duration_s == 95
+    assert call.contact.phone == PHONE and call.language == "te" and call.duration_s == 95
     assert [t["speaker"] for t in call.transcript] == ["ravi", "caller"] and call.transcript[1]["en"] == "My licence?"
     assert out["handoff_created"] is False
 

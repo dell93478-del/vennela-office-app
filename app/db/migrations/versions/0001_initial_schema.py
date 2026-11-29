@@ -2,7 +2,7 @@
 
 Revision ID: 0001
 Revises: 
-Create Date: 2026-11-29 19:03:33.113580
+Create Date: 2026-11-29 19:28:02.930965
 """
 from alembic import op
 import sqlalchemy as sa
@@ -23,6 +23,7 @@ def upgrade() -> None:
     sa.Column('action', sa.String(length=50), nullable=False),
     sa.Column('entity', sa.String(length=30), nullable=False),
     sa.Column('entity_id', sa.Integer(), nullable=True),
+    sa.Column('contact_id', sa.Integer(), nullable=True),
     sa.Column('customer_id', sa.Integer(), nullable=True),
     sa.Column('request_id', sa.Integer(), nullable=True),
     sa.Column('call_id', sa.Integer(), nullable=True),
@@ -33,6 +34,7 @@ def upgrade() -> None:
     )
     with op.batch_alter_table('activity', schema=None) as batch_op:
         batch_op.create_index(batch_op.f('ix_activity_call_id'), ['call_id'], unique=False)
+        batch_op.create_index(batch_op.f('ix_activity_contact_id'), ['contact_id'], unique=False)
         batch_op.create_index(batch_op.f('ix_activity_created_at'), ['created_at'], unique=False)
         batch_op.create_index(batch_op.f('ix_activity_customer_id'), ['customer_id'], unique=False)
         batch_op.create_index(batch_op.f('ix_activity_request_id'), ['request_id'], unique=False)
@@ -55,7 +57,7 @@ def upgrade() -> None:
     sa.PrimaryKeyConstraint('id'),
     sa.UniqueConstraint('version')
     )
-    op.create_table('customers',
+    op.create_table('contacts',
     sa.Column('id', sa.Integer(), nullable=False),
     sa.Column('phone', sa.String(length=20), nullable=False),
     sa.Column('name', sa.String(length=200), nullable=True),
@@ -84,6 +86,14 @@ def upgrade() -> None:
     sa.Column('created_at', sa.DateTime(), nullable=False),
     sa.PrimaryKeyConstraint('id')
     )
+    op.create_table('service_types',
+    sa.Column('code', sa.String(length=30), nullable=False),
+    sa.Column('name', sa.String(length=100), nullable=False),
+    sa.Column('stages_json', sa.Text(), nullable=False),
+    sa.Column('documents_json', sa.Text(), nullable=False),
+    sa.Column('active', sa.Boolean(), nullable=False),
+    sa.PrimaryKeyConstraint('code')
+    )
     op.create_table('users',
     sa.Column('id', sa.Integer(), nullable=False),
     sa.Column('name', sa.String(length=100), nullable=False),
@@ -94,11 +104,19 @@ def upgrade() -> None:
     sa.PrimaryKeyConstraint('id'),
     sa.UniqueConstraint('email')
     )
+    op.create_table('webhook_events',
+    sa.Column('id', sa.Integer(), nullable=False),
+    sa.Column('source', sa.String(length=30), nullable=False),
+    sa.Column('event_id', sa.String(length=200), nullable=False),
+    sa.Column('received_at', sa.DateTime(), nullable=False),
+    sa.PrimaryKeyConstraint('id'),
+    sa.UniqueConstraint('source', 'event_id', name='uq_webhook_event')
+    )
     op.create_table('calls',
     sa.Column('id', sa.Integer(), nullable=False),
     sa.Column('platform', sa.String(length=20), nullable=True),
     sa.Column('platform_call_id', sa.String(length=100), nullable=True),
-    sa.Column('customer_id', sa.Integer(), nullable=True),
+    sa.Column('contact_id', sa.Integer(), nullable=True),
     sa.Column('from_phone', sa.String(length=20), nullable=True),
     sa.Column('started_at', sa.DateTime(), nullable=True),
     sa.Column('ended_at', sa.DateTime(), nullable=True),
@@ -115,13 +133,36 @@ def upgrade() -> None:
     sa.Column('handoff', sa.Boolean(), nullable=False),
     sa.Column('raw_payload_json', sa.Text(), nullable=True),
     sa.Column('created_at', sa.DateTime(), nullable=False),
-    sa.ForeignKeyConstraint(['customer_id'], ['customers.id'], ),
+    sa.ForeignKeyConstraint(['contact_id'], ['contacts.id'], ),
     sa.PrimaryKeyConstraint('id'),
     sa.UniqueConstraint('platform_call_id')
+    )
+    with op.batch_alter_table('calls', schema=None) as batch_op:
+        batch_op.create_index(batch_op.f('ix_calls_contact_id'), ['contact_id'], unique=False)
+
+    op.create_table('customers',
+    sa.Column('id', sa.Integer(), nullable=False),
+    sa.Column('name', sa.String(length=200), nullable=True),
+    sa.Column('primary_contact_id', sa.Integer(), nullable=True),
+    sa.Column('notes', sa.Text(), nullable=True),
+    sa.Column('created_at', sa.DateTime(), nullable=False),
+    sa.Column('updated_at', sa.DateTime(), nullable=False),
+    sa.ForeignKeyConstraint(['primary_contact_id'], ['contacts.id'], ondelete='SET NULL'),
+    sa.PrimaryKeyConstraint('id')
+    )
+    op.create_table('contact_customers',
+    sa.Column('contact_id', sa.Integer(), nullable=False),
+    sa.Column('customer_id', sa.Integer(), nullable=False),
+    sa.Column('relation', sa.String(length=20), nullable=False),
+    sa.ForeignKeyConstraint(['contact_id'], ['contacts.id'], ondelete='CASCADE'),
+    sa.ForeignKeyConstraint(['customer_id'], ['customers.id'], ondelete='CASCADE'),
+    sa.PrimaryKeyConstraint('contact_id', 'customer_id')
     )
     op.create_table('requests',
     sa.Column('id', sa.Integer(), nullable=False),
     sa.Column('customer_id', sa.Integer(), nullable=False),
+    sa.Column('contact_id', sa.Integer(), nullable=True),
+    sa.Column('review_status', sa.String(length=15), nullable=False),
     sa.Column('service', sa.String(length=30), nullable=False),
     sa.Column('stage', sa.String(length=30), nullable=False),
     sa.Column('stage_updated_at', sa.DateTime(), nullable=False),
@@ -143,6 +184,7 @@ def upgrade() -> None:
     sa.Column('done_at', sa.DateTime(), nullable=True),
     sa.Column('created_at', sa.DateTime(), nullable=False),
     sa.Column('updated_at', sa.DateTime(), nullable=False),
+    sa.ForeignKeyConstraint(['contact_id'], ['contacts.id'], ),
     sa.ForeignKeyConstraint(['customer_id'], ['customers.id'], ),
     sa.ForeignKeyConstraint(['rto_office_id'], ['rto_offices.id'], ),
     sa.ForeignKeyConstraint(['source_call_id'], ['calls.id'], ),
@@ -150,6 +192,7 @@ def upgrade() -> None:
     )
     with op.batch_alter_table('requests', schema=None) as batch_op:
         batch_op.create_index(batch_op.f('ix_requests_application_number'), ['application_number'], unique=False)
+        batch_op.create_index(batch_op.f('ix_requests_contact_id'), ['contact_id'], unique=False)
         batch_op.create_index(batch_op.f('ix_requests_customer_id'), ['customer_id'], unique=False)
         batch_op.create_index(batch_op.f('ix_requests_vehicle_number'), ['vehicle_number'], unique=False)
 
@@ -178,36 +221,53 @@ def upgrade() -> None:
     op.create_table('handoffs',
     sa.Column('id', sa.Integer(), nullable=False),
     sa.Column('call_id', sa.Integer(), nullable=True),
+    sa.Column('contact_id', sa.Integer(), nullable=True),
     sa.Column('customer_id', sa.Integer(), nullable=True),
     sa.Column('request_id', sa.Integer(), nullable=True),
     sa.Column('reason', sa.String(length=50), nullable=False),
-    sa.Column('urgent', sa.Boolean(), nullable=False),
+    sa.Column('priority', sa.String(length=10), nullable=False),
     sa.Column('note', sa.Text(), nullable=True),
     sa.Column('status', sa.String(length=10), nullable=False),
     sa.Column('created_at', sa.DateTime(), nullable=False),
     sa.Column('resolved_at', sa.DateTime(), nullable=True),
     sa.Column('resolved_by', sa.String(length=100), nullable=True),
     sa.ForeignKeyConstraint(['call_id'], ['calls.id'], ),
+    sa.ForeignKeyConstraint(['contact_id'], ['contacts.id'], ),
     sa.ForeignKeyConstraint(['customer_id'], ['customers.id'], ),
     sa.ForeignKeyConstraint(['request_id'], ['requests.id'], ),
     sa.PrimaryKeyConstraint('id')
     )
+    with op.batch_alter_table('handoffs', schema=None) as batch_op:
+        batch_op.create_index(batch_op.f('ix_handoffs_contact_id'), ['contact_id'], unique=False)
+
     op.create_table('payments',
     sa.Column('id', sa.Integer(), nullable=False),
     sa.Column('request_id', sa.Integer(), nullable=False),
+    sa.Column('kind', sa.String(length=12), nullable=False),
     sa.Column('amount_inr', sa.Integer(), nullable=False),
+    sa.Column('reverses_payment_id', sa.Integer(), nullable=True),
     sa.Column('mode', sa.String(length=10), nullable=False),
     sa.Column('paid_at', sa.DateTime(), nullable=False),
     sa.Column('note', sa.Text(), nullable=True),
     sa.Column('recorded_by', sa.String(length=100), nullable=True),
     sa.Column('created_at', sa.DateTime(), nullable=False),
-    sa.CheckConstraint('amount_inr > 0', name='ck_payment_positive'),
+    sa.CheckConstraint("(kind = 'payment' AND amount_inr > 0) OR (kind IN ('reversal', 'adjustment') AND amount_inr <> 0)", name='ck_payment_amount'),
+    sa.CheckConstraint("kind = 'payment' OR (note IS NOT NULL AND note <> '')", name='ck_correction_note'),
     sa.ForeignKeyConstraint(['request_id'], ['requests.id'], ),
+    sa.ForeignKeyConstraint(['reverses_payment_id'], ['payments.id'], ),
     sa.PrimaryKeyConstraint('id')
     )
     with op.batch_alter_table('payments', schema=None) as batch_op:
         batch_op.create_index(batch_op.f('ix_payments_request_id'), ['request_id'], unique=False)
 
+    op.create_table('request_parties',
+    sa.Column('request_id', sa.Integer(), nullable=False),
+    sa.Column('customer_id', sa.Integer(), nullable=False),
+    sa.Column('role', sa.String(length=10), nullable=False),
+    sa.ForeignKeyConstraint(['customer_id'], ['customers.id'], ondelete='CASCADE'),
+    sa.ForeignKeyConstraint(['request_id'], ['requests.id'], ondelete='CASCADE'),
+    sa.PrimaryKeyConstraint('request_id', 'customer_id', 'role')
+    )
     op.create_table('whatsapp_messages',
     sa.Column('id', sa.Integer(), nullable=False),
     sa.Column('direction', sa.String(length=3), nullable=False),
@@ -220,6 +280,8 @@ def upgrade() -> None:
     sa.Column('provider_message_id', sa.String(length=100), nullable=True),
     sa.Column('status', sa.String(length=10), nullable=False),
     sa.Column('error', sa.Text(), nullable=True),
+    sa.Column('attempts', sa.Integer(), nullable=False),
+    sa.Column('next_retry_at', sa.DateTime(), nullable=True),
     sa.Column('related_request_id', sa.Integer(), nullable=True),
     sa.Column('related_call_id', sa.Integer(), nullable=True),
     sa.Column('created_at', sa.DateTime(), nullable=False),
@@ -227,7 +289,8 @@ def upgrade() -> None:
     sa.ForeignKeyConstraint(['media_document_id'], ['documents.id'], ),
     sa.ForeignKeyConstraint(['related_call_id'], ['calls.id'], ),
     sa.ForeignKeyConstraint(['related_request_id'], ['requests.id'], ),
-    sa.PrimaryKeyConstraint('id')
+    sa.PrimaryKeyConstraint('id'),
+    sa.UniqueConstraint('provider_message_id')
     )
     # ### end Alembic commands ###
 
@@ -235,10 +298,14 @@ def upgrade() -> None:
 def downgrade() -> None:
     # ### commands auto generated by Alembic - please adjust! ###
     op.drop_table('whatsapp_messages')
+    op.drop_table('request_parties')
     with op.batch_alter_table('payments', schema=None) as batch_op:
         batch_op.drop_index(batch_op.f('ix_payments_request_id'))
 
     op.drop_table('payments')
+    with op.batch_alter_table('handoffs', schema=None) as batch_op:
+        batch_op.drop_index(batch_op.f('ix_handoffs_contact_id'))
+
     op.drop_table('handoffs')
     with op.batch_alter_table('documents', schema=None) as batch_op:
         batch_op.drop_index(batch_op.f('ix_documents_request_id'))
@@ -247,20 +314,29 @@ def downgrade() -> None:
     with op.batch_alter_table('requests', schema=None) as batch_op:
         batch_op.drop_index(batch_op.f('ix_requests_vehicle_number'))
         batch_op.drop_index(batch_op.f('ix_requests_customer_id'))
+        batch_op.drop_index(batch_op.f('ix_requests_contact_id'))
         batch_op.drop_index(batch_op.f('ix_requests_application_number'))
 
     op.drop_table('requests')
+    op.drop_table('contact_customers')
+    op.drop_table('customers')
+    with op.batch_alter_table('calls', schema=None) as batch_op:
+        batch_op.drop_index(batch_op.f('ix_calls_contact_id'))
+
     op.drop_table('calls')
+    op.drop_table('webhook_events')
     op.drop_table('users')
+    op.drop_table('service_types')
     op.drop_table('rto_offices')
     op.drop_table('notices')
-    op.drop_table('customers')
+    op.drop_table('contacts')
     op.drop_table('brain_versions')
     op.drop_table('app_settings')
     with op.batch_alter_table('activity', schema=None) as batch_op:
         batch_op.drop_index(batch_op.f('ix_activity_request_id'))
         batch_op.drop_index(batch_op.f('ix_activity_customer_id'))
         batch_op.drop_index(batch_op.f('ix_activity_created_at'))
+        batch_op.drop_index(batch_op.f('ix_activity_contact_id'))
         batch_op.drop_index(batch_op.f('ix_activity_call_id'))
 
     op.drop_table('activity')

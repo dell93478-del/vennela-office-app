@@ -21,7 +21,7 @@
   <section class="card flat col-side" aria-label="Call list">
     {% for c in calls %}
     <a class="call-btn {{ 'on' if sel and c.id == sel.id }}" href="?sel={{ c.id }}{% if f_outcome %}&outcome={{ f_outcome }}{% endif %}{% if f_language %}&language={{ f_language }}{% endif %}{% if f_callback %}&callback=1{% endif %}{% if f_day %}&day={{ f_day }}{% endif %}">
-      <span class="top"><strong style="font-size:15px">{{ (c.customer.name if c.customer and c.customer.name) or mask(c.from_phone) }}</strong><span class="tiny muted">{{ short_when(c.started_at or c.created_at) }}</span></span>
+      <span class="top"><strong style="font-size:15px">{{ (c.contact.name if c.contact and c.contact.name) or mask(c.from_phone) }}</strong><span class="tiny muted">{{ short_when(c.started_at or c.created_at) }}</span></span>
       <span class="topic">{{ humanize(c.intent or 'call')|capitalize }}</span>
       <span class="out {{ outcome_class(c) }}">{{ outcome_text(c) }}{% if c.language %} · {{ LANGUAGE_NAMES.get(c.language, c.language) }}{% endif %}{% if c.duration_s %} · {{ duration(c.duration_s) }}{% endif %}</span>
     </a>
@@ -31,8 +31,8 @@
   {% if sel %}
   <section class="card col-main {{ 'detail-first' if detail_first }}" aria-label="Call detail" style="display:flex;flex-direction:column;gap:16px">
     <div class="card-head" style="align-items:baseline;margin:0">
-      <h2 style="font-size:20px">{{ (sel.customer.name if sel.customer and sel.customer.name) or mask(sel.from_phone) }} · {{ humanize(sel.intent or 'call')|capitalize }}</h2>
-      {% if sel.customer %}<a href="/customers/{{ sel.customer.id }}" class="small">Open customer</a>{% endif %}
+      <h2 style="font-size:20px">{{ (sel.contact.name if sel.contact and sel.contact.name) or mask(sel.from_phone) }} · {{ humanize(sel.intent or 'call')|capitalize }}</h2>
+      {% if sel.contact and sel.contact.links %}<span class="small">{% for lk in sel.contact.links %}<a href="/customers/{{ lk.customer_id }}">{{ lk.customer.name }}</a>{% if not loop.last %} · {% endif %}{% endfor %}</span>{% endif %}
     </div>
     <div class="small muted" style="margin-top:-10px">{{ fmt_datetime(sel.started_at or sel.created_at) }} · {{ outcome_text(sel) }}{% if sel.sentiment %} · {{ sel.sentiment }}{% endif %}</div>
     {% if sel.recording_url or sel.recording_path %}
@@ -53,7 +53,7 @@
     </div>
     {% if actions or linked %}
     <div class="actions-box">
-      {% for a in actions %}{{ {'ravi_found_requests': 'Ravi looked up the caller', 'ravi_checked_status': 'Ravi checked request #' ~ a.request_id, 'request_created': 'Ravi created request #' ~ a.request_id, 'handoff_created': 'Callback created' ~ (' (urgent)' if a.after.urgent else '')}.get(a.action, humanize(a.action)) }}{% if not loop.last %} · {% endif %}{% endfor %}
+      {% for a in actions %}{{ {'ravi_found_requests': 'Ravi looked up the caller', 'ravi_checked_status': 'Ravi checked request #' ~ a.request_id, 'request_created': 'Ravi created request #' ~ a.request_id, 'handoff_created': 'Callback created' ~ (' (urgent)' if a.after.priority == 'urgent' else '')}.get(a.action, humanize(a.action)) }}{% if not loop.last %} · {% endif %}{% endfor %}
       {% for r in linked %}{% if actions or not loop.first %} · {% endif %}<a href="/customers/{{ r.customer_id }}#req-{{ r.id }}">{{ SERVICE_LABELS[r.service] }} #{{ r.id }}</a>{% endfor %}
     </div>
     {% endif %}

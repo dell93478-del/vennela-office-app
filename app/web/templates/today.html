@@ -6,11 +6,14 @@
     <div class="eyebrow">{{ now.strftime('%A') }}, {{ now.day }} {{ now.strftime('%B') }}</div>
     <h1>{{ greeting }}, {{ biz.owner_name }}</h1>
   </div>
-  <form method="get" action="/customers" class="search" role="search">
-    <label>Search customer, phone, vehicle or application no.
-      <input type="search" name="q" placeholder="e.g. TS07 AB 1234">
-    </label>
-  </form>
+  <div class="inline-form" style="flex:0 1 460px;align-items:flex-end">
+    <form method="get" action="/customers" class="search" role="search" style="flex:1 1 240px">
+      <label>Search customer, phone, vehicle or application no.
+        <input type="search" name="q" placeholder="e.g. TS07 AB 1234">
+      </label>
+    </form>
+    <a class="btn" href="?new=1#new-entry">+ New entry</a>
+  </div>
 </header>
 
 <section class="stats" aria-label="Summary">
@@ -18,8 +21,8 @@
     <div class="sub">Ravi answered {{ calls_today|length }}</div></div>
   <div class="stat {{ 'warn' if handoffs }}"><div class="label">Callbacks due</div><div class="value">{{ handoffs|length }}</div>
     <div class="sub">{{ urgent_count }} urgent</div></div>
-  <div class="stat"><div class="label">New requests</div><div class="value">{{ new_reqs|length }}</div>
-    <div class="sub">{{ waiting_docs }} waiting for documents</div></div>
+  <div class="stat"><div class="label">New requests</div><div class="value">{{ review|length + new_reqs|length }}</div>
+    <div class="sub">{{ review|length }} to review · {{ waiting_docs }} waiting for documents</div></div>
   <div class="stat ok"><div class="label">RTO slots</div><div class="value">{{ slots|length }}</div>
     <div class="sub">today {{ slots_today }} · tomorrow {{ slots_tomorrow }}</div></div>
 </section>
@@ -28,21 +31,27 @@
   <h2>Call back (urgent first)</h2>
   <div class="list">
     {% for h in handoffs %}
+    {% set who = (h.contact.name if h.contact and h.contact.name) or (h.customer.name if h.customer) or 'Caller' %}
+    {% set cust_id = h.customer_id or (h.contact.links[0].customer_id if h.contact and h.contact.links) %}
     <div class="item {{ 'urgent' if h.urgent }}">
       <div class="grow">
         <div style="font-weight:600">
-          {% if h.customer %}<a href="/customers/{{ h.customer.id }}" style="color:inherit;text-decoration:none">{{ h.customer.name or 'Caller' }}</a>
-          <span class="muted" style="font-weight:400">· <a href="tel:{{ h.customer.phone }}">{{ mask(h.customer.phone) }}</a></span>
-          {% else %}Caller{% endif %}
+          {% if cust_id %}<a href="/customers/{{ cust_id }}" style="color:inherit;text-decoration:none">{{ who }}</a>{% else %}{{ who }}{% endif %}
+          {% if h.contact %}<span class="muted" style="font-weight:400">· <a href="tel:{{ h.contact.phone }}">{{ mask(h.contact.phone) }}</a></span>{% endif %}
         </div>
         <div style="font-size:14px;color:var(--ink-2);margin-top:2px">{{ h.note or humanize(h.reason)|capitalize }}</div>
         <div class="tiny muted" style="margin-top:4px">
           {% if h.call_id %}<a href="/calls?sel={{ h.call_id }}">Called {{ short_when(h.created_at) }}</a>{% else %}{{ short_when(h.created_at) }}{% endif %}
-          {% if h.customer and h.customer.preferred_language %} · {{ LANGUAGE_NAMES[h.customer.preferred_language] }}{% endif %}
+          {% if h.contact and h.contact.preferred_language %} · {{ LANGUAGE_NAMES[h.contact.preferred_language] }}{% endif %}
           · {{ humanize(h.reason) }}
         </div>
       </div>
-      {% if h.urgent %}<span class="pill urgent">Urgent</span>{% endif %}
+      <form method="post" action="/handoffs/{{ h.id }}/priority" class="inline-form" aria-label="Priority">
+        <select name="priority" onchange="this.form.submit()" style="width:auto;min-height:40px;font-size:13px" class="pill {{ 'urgent' if h.urgent }}">
+          {% for p in ['urgent', 'normal', 'low'] %}<option value="{{ p }}" {{ 'selected' if h.priority == p }}>{{ p|capitalize }}</option>{% endfor %}
+        </select>
+        <noscript><button class="btn outline small">Set</button></noscript>
+      </form>
       <form method="post" action="/handoffs/{{ h.id }}/done"><button class="btn outline">Mark called</button></form>
     </div>
     {% else %}<p class="muted">No callbacks waiting. Ravi will add them here.</p>{% endfor %}
@@ -51,18 +60,30 @@
 
 <div class="row">
   <section class="card col-main">
-    <h2>New requests from Ravi</h2>
+    <h2>New from Ravi — review</h2>
     <div>
-      {% for r in new_reqs %}
+      {% for r in review %}
       {% set p = doc_progress(r) %}
-      <a class="linkrow" href="/customers/{{ r.customer_id }}#req-{{ r.id }}">
-        <span><strong>{{ r.customer.name or mask(r.customer.phone) }}</strong> · {{ SERVICE_LABELS[r.service] }}<br>
-          <span class="small muted">{% if r.vehicle_number or r.application_number %}{{ ref(r) }} · {% endif %}
-          {% if p[1] == 0 %}no document list{% elif p[0] == 0 %}documents not sent{% elif p[0] >= p[1] %}all documents in{% else %}{{ p[0] }} of {{ p[1] }} documents{% endif %}</span></span>
-        <span class="open">Open</span>
-      </a>
-      {% else %}<p class="muted">No new requests in the last 2 weeks.</p>{% endfor %}
+      <div class="linkrow">
+        <a href="/customers/{{ r.customer_id }}#req-{{ r.id }}" style="color:inherit;text-decoration:none;flex:1">
+          <strong>{{ r.customer.name }}</strong> · {{ SERVICE_LABELS[r.service] }}<br>
+          <span class="small muted">{% if r.vehicle_number or r.application_number %}{{ ref(r) }} · {% endif %}{{ short_when(r.created_at) }} ·
+          {% if p[1] == 0 %}no document list{% elif p[0] == 0 %}documents not sent{% elif p[0] >= p[1] %}all documents in{% else %}{{ p[0] }} of {{ p[1] }} documents{% endif %}</span></a>
+        <form method="post" action="/requests/{{ r.id }}/confirm" style="align-self:center"><button class="btn outline small">Confirm</button></form>
+      </div>
+      {% else %}<p class="muted">Nothing to review.</p>{% endfor %}
     </div>
+    {% if new_reqs %}
+    <h3 style="margin-top:16px">Waiting for documents</h3>
+    {% for r in new_reqs %}
+    {% set p = doc_progress(r) %}
+    <a class="linkrow" href="/customers/{{ r.customer_id }}#req-{{ r.id }}">
+      <span><strong>{{ r.customer.name }}</strong> · {{ SERVICE_LABELS[r.service] }}<br>
+        <span class="small muted">{% if r.vehicle_number or r.application_number %}{{ ref(r) }} · {% endif %}{{ p[0] }} of {{ p[1] }} documents</span></span>
+      <span class="open">Open</span>
+    </a>
+    {% endfor %}
+    {% endif %}
   </section>
   <section class="card col-side">
     <h2 style="margin-bottom:0">RTO slots</h2>
@@ -70,11 +91,14 @@
       {% for r in slots %}
       <a class="slot {{ 'today' if r.slot_datetime < tomorrow_start }}" href="/customers/{{ r.customer_id }}#req-{{ r.id }}" style="color:inherit;text-decoration:none">
         <strong>{{ 'Today' if r.slot_datetime < tomorrow_start else 'Tomorrow' }} {{ fmt_time(r.slot_datetime) }}</strong>
-        · {{ r.customer.name or mask(r.customer.phone) }} · {{ SERVICE_LABELS[r.service] }} · {{ r.slot_place }}
+        · {{ r.customer.name }} · {{ SERVICE_LABELS[r.service] }} · {{ r.slot_place }}
       </a>
       {% else %}<p class="muted" style="margin:0">No slots today or tomorrow.</p>{% endfor %}
       <div class="tiny muted">Reminders go to customers on WhatsApp at 6 PM the day before.</div>
     </div>
   </section>
 </div>
+
+{% set back_to = '/today' %}
+{% include "_new_entry.html" %}
 {% endblock %}

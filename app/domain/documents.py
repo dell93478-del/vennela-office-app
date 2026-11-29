@@ -14,9 +14,9 @@ from cryptography.fernet import Fernet, InvalidToken
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
-from app.db.models import Customer, Document, Request, WhatsAppMessage
-from app.domain import activity, brain
-from app.domain.stages import TERMINAL_STAGES
+from app.db.models import Contact, Document, Request, WhatsAppMessage
+from app.domain import activity
+from app.domain.stages import documents_live
 from app.timeutil import utcnow
 
 log = logging.getLogger("rto.documents")
@@ -62,12 +62,12 @@ def _fernet() -> Fernet:
 def create_checklist(db: Session, req: Request) -> list[Document]:
     docs = []
     existing = {d.kind for d in req.documents}
-    for label in brain.documents_for(db, req.service):
+    for label in documents_live(db, req.service):
         kind = _slug(label)
         if kind in existing:
             continue
         d = Document(request_id=req.id, kind=kind, label=label, status="missing")
-        db.add(d)
+        req.documents.append(d)  # keeps the loaded collection in step with the DB
         docs.append(d)
     db.flush()
     return docs
@@ -178,10 +178,6 @@ def mark_job_done(req: Request) -> None:
             d.delete_after = req.done_at + keep
 
 
-def maybe_mark_done(req: Request) -> None:
-    if req.stage in TERMINAL_STAGES or req.card_status == "handed_over":
-        mark_job_done(req)
-
 
 def delete_expired(db: Session, now: datetime | None = None) -> int:
     """Delete scans past delete_after. The row stays, with status 'deleted' (scenario 21)."""
@@ -204,10 +200,12 @@ def attach_incoming_media(db: Session, *, phone: str, data: bytes, mime: str, fi
                           caption: str | None = None) -> Document | None:
     """Store a document a customer sent on WhatsApp on their newest open request.
     Provider webhooks call this after downloading the media."""
-    c = db.query(Customer).filter_by(phone=phone).one_or_none()
+    from app.domain.services import is_open, requests_for_contact
+
+    c = db.query(Contact).filter_by(phone=phone).one_or_none()
     if c is None:
         return None
-    req = next((r for r in c.requests if r.stage not in TERMINAL_STAGES), None)
+    req = next((r for r in requests_for_contact(db, c).order_by(Request.id.desc()) if is_open(r)), None)
     if req is None:
         return None
     label = (caption or filename or "Document from WhatsApp").strip()

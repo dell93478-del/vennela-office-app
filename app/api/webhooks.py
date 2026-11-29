@@ -20,4 +20,4 @@ async def call_ended(request: Request, db: Session = Depends(get_db)):
         raise HTTPException(status_code=400, detail="body must be JSON")
     if not isinstance(payload, dict):
         raise HTTPException(status_code=400, detail="body must be a JSON object")
-    return services.record_call(db, get_platform().parse_call_ended(payload))
+    return services.record_call(db, get_platform().parse_call_ended(payload), event_id=services.event_id_for(payload))

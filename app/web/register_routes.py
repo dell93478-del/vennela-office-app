@@ -8,10 +8,11 @@ from fastapi.responses import HTMLResponse, Response
 from sqlalchemy.orm import Session
 
 from app.db.base import get_db
-from app.db.models import Request as Req
-from app.db.models import RtoOffice
+from app.db.models import Payment, Request as Req, RtoOffice
+from app.domain.business import get_biz
+from app.messaging import triggers
 from app.domain import register
-from app.domain.stages import HoldError, PermissionDenied, StageError
+from app.domain.stages import HoldError, PermissionDenied, StageError, documents_live
 from app.domain.validators import SERVICE_LABELS, SERVICES
 from app.timeutil import local_today
 from app.web.auth import CurrentUser, require_login
@@ -24,7 +25,7 @@ login_required = Depends(require_login)
 def _filters(office: str, kind: str, card: str, payment: str, date_from: str, date_to: str) -> register.Filters:
     return register.Filters(office_id=int(office) if office.isdigit() else None,
                             kind=kind if kind in ("all", "rc", "licence", "other") else "all",
-                            card=card if card in ("all", "none", "applied", "at_office", "handed_over") else "all",
+                            card=card if card in ("all", "none", "applied", "at_office", "handed_over", "ready") else "all",
                             payment=payment if payment in ("all", "not_paid", "part_paid", "fully_paid", "no_charge") else "all",
                             date_from=parse_day(date_from), date_to=parse_day(date_to))
 
@@ -41,7 +42,8 @@ def _page(request: Request, db: Session, user: CurrentUser, f: register.Filters,
                   sum=register.summary(db, f.office_id), f=f, sel=selected,
                   timeline=register.timeline(db, selected) if selected else [], base_qs=base,
                   qs=lambda **kw: "?" + urlencode({**base, **kw}), services=SERVICES, SERVICE_LABELS=SERVICE_LABELS,
-                  modes=register.PAYMENT_MODES, today=local_today(), status_code=status_code)
+                  modes=register.PAYMENT_MODES, today=local_today(), status_code=status_code,
+                  docs_by_service={s: documents_live(db, s) for s in SERVICES}, ready=register.ready_for_handover)
 
 
 @router.get("/register", response_class=HTMLResponse)
@@ -126,27 +128,88 @@ def card_received(request: Request, request_id: int, user: CurrentUser = login_r
 
 
 @router.post("/register/{request_id}/hand_over")
-def hand_over(request: Request, request_id: int, user: CurrentUser = login_required, db: Session = Depends(get_db)):
+def hand_over(request: Request, request_id: int, reason: str = Form(""), user: CurrentUser = login_required,
+              db: Session = Depends(get_db)):
     return _act(request, db, user, request_id,
-                lambda r: register.hand_over(db, r, role=user.role, who=user.name), "Card handed over to the customer.")
+                lambda r: register.hand_over(db, r, role=user.role, who=user.name, exception_reason=reason),
+                "Card handed over to the customer.")
+
+
+@router.post("/register/{request_id}/adjust")
+def adjust(request: Request, request_id: int, amount: str = Form(...), note: str = Form(""),
+           user: CurrentUser = login_required, db: Session = Depends(get_db)):
+    def run(r):
+        clean = amount.replace(",", "").replace("₹", "").replace(" ", "").replace("−", "-")
+        if not clean.lstrip("-").isdigit():
+            raise StageError("Enter the amount in whole rupees (use minus for less).")
+        register.adjust(db, r, int(clean), note=note, role=user.role, who=user.name)
+    return _act(request, db, user, request_id, run, "Adjustment recorded.")
+
+
+@router.post("/payments/{payment_id}/reverse")
+def reverse(request: Request, payment_id: int, note: str = Form(""), user: CurrentUser = login_required,
+            db: Session = Depends(get_db)):
+    p = db.get(Payment, payment_id)
+    if p is None:
+        raise HTTPException(404)
+    return _act(request, db, user, p.request_id,
+                lambda r: register.reverse_payment(db, p, note=note, role=user.role, who=user.name), "Payment reversed.")
+
+
+def _manual_send(request, db, user, request_id, fn, ok):
+    from app.domain import activity
+
+    def run(r):
+        if not user.is_owner:
+            raise PermissionDenied("Only the owner sends payment messages.")
+        msg = fn(r)
+        activity.log(db, actor=user.role, who=user.name, action="whatsapp_sent_manual", entity="request",
+                     entity_id=r.id, request_id=r.id, customer_id=r.customer_id,
+                     after={"template": msg.template, "status": msg.status})
+        db.commit()
+    return _act(request, db, user, request_id, run, ok)
+
+
+@router.post("/register/{request_id}/send_receipt")
+def send_receipt(request: Request, request_id: int, payment_id: int = Form(...), user: CurrentUser = login_required,
+                 db: Session = Depends(get_db)):
+    def fn(r):
+        p = db.get(Payment, payment_id)
+        if p is None or p.request_id != r.id:
+            raise StageError("Payment not found.")
+        return triggers.send_payment_receipt(db, r, p, get_biz(db))
+    return _manual_send(request, db, user, request_id, fn, "Payment receipt sent on WhatsApp.")
+
+
+@router.post("/register/{request_id}/send_reminder")
+def send_reminder(request: Request, request_id: int, user: CurrentUser = login_required, db: Session = Depends(get_db)):
+    def fn(r):
+        if r.balance_inr <= 0:
+            raise StageError("There is no balance due.")
+        return triggers.send_balance_reminder(db, r, get_biz(db))
+    return _manual_send(request, db, user, request_id, fn, "Balance reminder sent on WhatsApp.")
 
 
 @router.post("/register/new")
-def new_entry(request: Request, name: str = Form(""), phone: str = Form(...), service: str = Form(...),
-              office_id: str = Form(""), vehicle_number: str = Form(""), application_number: str = Form(""),
-              total_charge: str = Form(""), first_payment: str = Form(""), mode: str = Form("cash"),
-              note: str = Form(""), user: CurrentUser = login_required, db: Session = Depends(get_db)):
+async def new_entry(request: Request, user: CurrentUser = login_required, db: Session = Depends(get_db)):
+    form = await request.form()
+    g = lambda k: str(form.get(k, "") or "")  # noqa: E731
+    back_to = g("back_to") if g("back_to") in ("/today", "/register") else "/register"
     try:
         req = register.new_entry(
-            db, name=name, phone=phone, service=service, office_id=int(office_id) if office_id.isdigit() else None,
-            vehicle_number=vehicle_number, application_number=application_number,
-            total_charge=_amount(total_charge) if total_charge.strip() else None,
-            first_payment=_amount(first_payment) if first_payment.strip() else None,
-            mode=mode, note=note, role=user.role, who=user.name)
+            db, phone=g("phone"), contact_name=g("contact_name"), customer_name=g("customer_name"),
+            relation=g("relation") or "self", service=g("service"),
+            office_id=int(g("office_id")) if g("office_id").isdigit() else None,
+            vehicle_number=g("vehicle_number"), application_number=g("application_number"),
+            seller_name=g("seller_name"), buyer_name=g("buyer_name"), buyer_phone=g("buyer_phone"),
+            total_charge=_amount(g("total_charge")) if g("total_charge").strip() else None,
+            first_payment=_amount(g("first_payment")) if g("first_payment").strip() else None,
+            mode=g("mode") or "cash", docs_received=[str(x) for x in form.getlist("docs_received")],
+            note=g("note"), role=user.role, who=user.name)
     except (StageError, PermissionDenied) as e:
         db.rollback()
-        return back(request, "/register?new=1", str(e), "warn")
-    return back(request, f"/register?sel={req.id}", "New entry added.")
+        return back(request, f"{back_to}?new=1#new-entry", str(e), "warn")
+    return back(request, f"/register?sel={req.id}#detail", "New entry added.")
 
 
 @router.post("/offices")

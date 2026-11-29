@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 from app.db.models import AppSetting, BrainVersion, Notice
 from app.domain import activity
 from app.domain.business import Biz, get_biz
-from app.domain.stages import allowed_stages, stage_label
+from app.domain.stages import allowed_stages, documents_live, flow_for, stage_label
 from app.domain.validators import REQUIRED_FIELDS, SERVICE_LABELS, SERVICES, describe_missing
 from app.timeutil import local_today, utcnow
 
@@ -98,6 +98,7 @@ SEED: dict = {
     "rules": {"dl_min_days_after_ll": 30, "stale_default_days": 7},
 }
 for _k, _svc in SEED["services"].items():
+    _svc.pop("documents", None)  # documents + stages live in service_types (doc 09 B8); snapshotted on publish
     _svc.setdefault("typical_time", "")
     _svc.setdefault("stage_times", {})
     _svc.setdefault("stale_days", {})
@@ -125,18 +126,35 @@ def _normalise(content: dict) -> dict:
     return out
 
 
+def _strip_snapshot(content: dict) -> dict:
+    for svc in content["services"].values():
+        svc.pop("documents", None)
+        svc.pop("stages", None)
+    return content
+
+
 def get_draft(db: Session) -> dict:
+    """The owner's working copy (without documents/stages, which live in service_types)."""
     row = db.get(AppSetting, DRAFT_KEY)
     if row is None:
         latest = latest_version(db)
-        return _normalise(latest.content) if latest else seed_content()
-    return _normalise(json.loads(row.value))
+        return _strip_snapshot(_normalise(latest.content)) if latest else seed_content()
+    return _strip_snapshot(_normalise(json.loads(row.value)))
+
+
+def publishable(db: Session) -> dict:
+    """Draft + a snapshot of every service's live stages and documents: what "Update Ravi" saves."""
+    content = get_draft(db)
+    for code, svc in content["services"].items():
+        svc["documents"] = documents_live(db, code)
+        svc["stages"] = flow_for(db, code)
+    return content
 
 
 def save_draft(db: Session, content: dict, *, actor: str, who: str | None, what: str) -> None:
     before = get_draft(db)
     row = db.get(AppSetting, DRAFT_KEY)
-    value = json.dumps(_normalise(content), ensure_ascii=False)
+    value = json.dumps(_strip_snapshot(_normalise(content)), ensure_ascii=False)
     if row is None:
         db.add(AppSetting(key=DRAFT_KEY, value=value))
     else:
@@ -164,13 +182,19 @@ def current(db: Session) -> dict:
 
 def has_unpublished_changes(db: Session) -> bool:
     v = latest_version(db)
-    return v is None or _normalise(v.content) != get_draft(db)
+    return v is None or _normalise(v.content) != publishable(db)
 
 
 # ---------------------------------------------------------------- lookups used by the agent API
 
 def documents_for(db: Session, service: str) -> list[str]:
-    return list(current(db)["services"].get(service, {}).get("documents") or [])
+    """Documents Ravi tells callers: the published snapshot (office checklists use service_types live)."""
+    v = latest_version(db)
+    if v is not None:
+        snap = (v.content.get("services") or {}).get(service, {})
+        if "documents" in snap:
+            return list(snap["documents"] or [])
+    return documents_live(db, service)
 
 
 def stage_time(db: Session, service: str, stage: str) -> str | None:
@@ -264,13 +288,16 @@ def build_prompt(db: Session, content: dict, biz: Biz | None = None, today: date
         services_lines.append(f"- {label} ({key}): required fields: {', '.join(required)} "
                               f"(ask for: {describe_missing(required)})")
         parts = [f"### {label}"]
-        if svc.get("documents"):
-            parts.append("Documents: " + "; ".join(svc["documents"]))
+        docs = svc["documents"] if "documents" in svc else documents_live(db, key)
+        stages = svc["stages"] if "stages" in svc else flow_for(db, key)
+        if docs:
+            parts.append("Documents: " + "; ".join(docs))
+        parts.append("Stages: " + " → ".join(stage_label(s) for s in stages))
         if svc.get("typical_time"):
             parts.append(f"Typical time: {svc['typical_time']}")
-        stage_times = {s: t for s, t in (svc.get("stage_times") or {}).items() if t and s in allowed_stages(key)}
+        stage_times = {s: t for s, t in (svc.get("stage_times") or {}).items() if t and s in stages}
         for s, t in stage_times.items():
-            parts.append(f"After '{stage_label(key, s)}': usually {t}")
+            parts.append(f"After '{stage_label(s)}': usually {t}")
         if svc.get("process"):
             parts.append(f"How to explain it: {_owner(svc['process'], biz)}")
         if len(parts) > 1:
@@ -329,7 +356,7 @@ class PublishBlocked(ValueError):
 def publish(db: Session, *, who: str, actor: str, note: str | None) -> BrainVersion:
     from app.voice_platform import get_platform
 
-    content = get_draft(db)
+    content = publishable(db)
     problems = publish_problems(content)
     if problems:
         raise PublishBlocked(problems)
@@ -349,11 +376,29 @@ def publish(db: Session, *, who: str, actor: str, note: str | None) -> BrainVers
     return v
 
 
-def restore(db: Session, version: BrainVersion, *, who: str, actor: str) -> None:
+def restore(db: Session, version: BrainVersion, *, who: str, actor: str) -> list[str]:
+    """Restore a version as the draft, including its documents and (if still safe) its stage lists.
+    Returns warnings for stage lists that could not be restored because requests are using them."""
+    from app.domain.stages import service_type, validate_stage_list
+
+    warnings = []
+    for code, svc in (version.content.get("services") or {}).items():
+        st = service_type(db, code)
+        if st is None:
+            continue
+        if "documents" in svc:
+            st.documents_json = json.dumps(svc["documents"], ensure_ascii=False)
+        if "stages" in svc and svc["stages"] != st.stages:
+            codes, problems = validate_stage_list(db, code, [stage_label(s) for s in svc["stages"]])
+            if problems:
+                warnings.append(f"{SERVICE_LABELS.get(code, code)}: stages kept as they are ({problems[0]})")
+            else:
+                st.stages_json = json.dumps(codes)
     save_draft(db, version.content, actor=actor, who=who, what="restore")
     activity.log(db, actor=actor, who=who, action="brain_restored", entity="brain_version", entity_id=version.id,
                  after={"version": version.version})
     db.commit()
+    return warnings
 
 
 def diff(old: BrainVersion | None, new: BrainVersion) -> str:

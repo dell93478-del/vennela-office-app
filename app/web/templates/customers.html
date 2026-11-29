@@ -11,11 +11,12 @@
 </header>
 <section class="card flat">
   {% for c in customers %}
-  {% set open = c.requests|rejectattr('stage', 'in', ['delivered', 'closed', 'cancelled'])|list %}
+  {% set rs = reqs[c.id] %}
   <a class="call-btn" href="/customers/{{ c.id }}">
-    <span class="top"><strong style="font-size:15px">{{ c.name or 'No name yet' }}</strong><span class="tiny muted">{{ mask(c.phone) }}</span></span>
-    <span class="topic">{% for r in c.requests[:3] %}{{ SERVICE_LABELS[r.service] }}{% if r.vehicle_number %} · {{ ref(r) }}{% endif %}{% if not loop.last %}; {% endif %}{% else %}No requests{% endfor %}</span>
-    <span class="out">{{ open|length }} open · {{ c.requests|length }} total{% if c.preferred_language %} · {{ LANGUAGE_NAMES[c.preferred_language] }}{% endif %}</span>
+    <span class="top"><strong style="font-size:15px">{{ c.name or 'No name yet' }}</strong>
+      <span class="tiny muted">{% for lk in c.links %}{{ mask(lk.contact.phone) }}{% if lk.relation != 'self' %} ({{ lk.relation }}){% endif %}{% if not loop.last %} · {% endif %}{% else %}no phone{% endfor %}</span></span>
+    <span class="topic">{% for r in rs[:3] %}{{ SERVICE_LABELS[r.service] }}{% if r.vehicle_number %} · {{ ref(r) }}{% endif %}{% if not loop.last %}; {% endif %}{% else %}No requests{% endfor %}</span>
+    <span class="out">{{ rs|selectattr('done_at', 'none')|rejectattr('stage', 'equalto', 'cancelled')|list|length }} open · {{ rs|length }} total{% if c.preferred_language %} · {{ LANGUAGE_NAMES[c.preferred_language] }}{% endif %}</span>
   </a>
   {% else %}<p class="muted" style="padding:10px">{{ 'No customer matches “' ~ q ~ '”.' if q else 'No customers yet.' }}</p>{% endfor %}
 </section>

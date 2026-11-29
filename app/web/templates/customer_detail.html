@@ -5,34 +5,53 @@
   <div>
     <div class="eyebrow">Customer since {{ c.created_at.strftime('%b %Y') }}</div>
     <h1 style="font-size:26px">{{ c.name or 'No name yet' }}</h1>
-    <div class="small" style="color:var(--ink-2)">{{ mask(c.phone) }}{% if c.preferred_language %} · Speaks {{ LANGUAGE_NAMES[c.preferred_language] }}{% endif %}
-      · {{ c.requests|length }} request{{ 's' if c.requests|length != 1 }} · {{ calls_count }} call{{ 's' if calls_count != 1 }}</div>
+    <div class="small" style="color:var(--ink-2)">
+      {% for lk in c.links %}<a href="tel:{{ lk.contact.phone }}">{{ mask(lk.contact.phone) }}</a>{% if lk.relation != 'self' %} ({{ lk.relation }}{% if lk.contact.name and lk.contact.name != c.name %}: {{ lk.contact.name }}{% endif %}){% endif %}{% if not loop.last %} · {% endif %}{% else %}No phone linked{% endfor %}
+      {% if c.preferred_language %} · Speaks {{ LANGUAGE_NAMES[c.preferred_language] }}{% endif %}
+      · {{ reqs|length }} request{{ 's' if reqs|length != 1 }} · {{ calls_count }} call{{ 's' if calls_count != 1 }}</div>
+    <details class="more"><summary class="small">+ Link another phone</summary>
+      <form method="post" action="/customers/{{ c.id }}/link" class="inline-form">
+        <input name="phone" inputmode="tel" placeholder="Mobile number" required style="flex:1 1 140px">
+        <input name="name" placeholder="Whose phone (optional)" style="flex:1 1 140px">
+        <select name="relation" style="flex:0 1 120px"><option value="family">Family</option><option value="friend">Friend</option><option value="dealer">Dealer</option><option value="self">Same person</option><option value="other">Other</option></select>
+        <button class="btn outline small">Link</button>
+      </form></details>
   </div>
+  {% if primary %}
   <div class="inline-form">
-    <a class="btn" href="tel:{{ c.phone }}">Call</a>
+    <a class="btn" href="tel:{{ primary.phone }}">Call</a>
     <a class="btn outline" href="{{ wa_link }}" target="_blank" rel="noopener">WhatsApp</a>
   </div>
+  {% endif %}
 </header>
 
-{% for r in c.requests %}
+{% for r in reqs %}
 {% set info = stage_info[r.id] %}
 {% if r in open_reqs %}
 <section class="card" id="req-{{ r.id }}">
+  {% if r.review_status == 'pending_review' %}
+  <div class="flash warn inline-form" style="justify-content:space-between;align-items:center;margin-bottom:12px">
+    <span><strong>New from Ravi — review.</strong> Check the details below, then confirm.</span>
+    <form method="post" action="/requests/{{ r.id }}/confirm"><button class="btn small">Confirm request</button></form>
+  </div>
+  {% endif %}
   <div class="card-head" style="align-items:baseline">
     <h2>{{ SERVICE_LABELS[r.service] }}{% if r.vehicle_number or r.application_number %} · {{ ref(r) }}{% endif %}</h2>
     <span class="small muted">
-      {% set f = r.fields %}
-      {% if f.seller_name and f.buyer_name %}Seller: {{ f.seller_name }} → Buyer: {{ f.buyer_name }}
-      {% elif f.vehicle_class %}{{ humanize(f.vehicle_class)|capitalize }}{% endif %}
+      {% set seller = r.party('seller') %}{% set buyer = r.party('buyer') %}
+      {% if seller and buyer %}Seller: <a href="/customers/{{ seller.id }}">{{ seller.name }}</a> → Buyer: <a href="/customers/{{ buyer.id }}">{{ buyer.name }}</a>
+      {% elif r.customer_id != c.id %}For <a href="/customers/{{ r.customer_id }}">{{ r.customer.name }}</a>
+      {% elif r.fields.vehicle_class %}{{ humanize(r.fields.vehicle_class)|capitalize }}{% endif %}
       {% if r.office %} · {{ r.office.name }} RTO{% endif %}
+      {% if r.contact and r.contact.phone not in c.links|map(attribute='contact')|map(attribute='phone')|list %} · messages go to {{ mask(r.contact.phone) }}{% endif %}
     </span>
   </div>
   <ol class="tracker" aria-label="Stages" style="--n: {{ info.flow|length }}">
     {% for s in info.flow %}
-    <li class="{{ 'done' if loop.index0 < info.current else 'now' if loop.index0 == info.current }}">{{ stage_label(r.service, s) }}</li>
+    <li class="{{ 'done' if loop.index0 < info.current else 'now' if loop.index0 == info.current }}">{{ stage_label(s) }}</li>
     {% endfor %}
   </ol>
-  {% if info.current < 0 %}<div class="side-stage">Now: {{ stage_label(r.service, r.stage) }}</div>{% endif %}
+  {% if info.current < 0 %}<div class="side-stage">Now: {{ stage_label(r.stage) }}</div>{% endif %}
   {% if r.slot_datetime and r.stage == 'slot_booked' %}<p class="small" style="margin:10px 0 0">Slot: <strong>{{ fmt_datetime(r.slot_datetime) }}</strong>, {{ r.slot_place }}</p>{% endif %}
   {% if r.tracking_number %}<p class="small" style="margin:6px 0 0">Speed post tracking: {{ r.tracking_number }}</p>{% endif %}
 
@@ -45,13 +64,13 @@
       <label class="field" style="flex:1 1 160px">RTO office / place
         <input name="slot_place" list="places-{{ r.id }}" value="{{ (r.office.name ~ ' RTO') if r.office else '' }}" required>
         <datalist id="places-{{ r.id }}">{% for o in offices %}<option value="{{ o.name }} RTO">{% endfor %}</datalist></label>
-    {% elif info.next == 'dispatched' %}
+    {% elif info.next == 'posted' %}
       <label class="field" style="flex:1 1 200px">Speed post tracking no.
         <input name="tracking_number" required></label>
     {% endif %}
-    <button class="btn">Move to “{{ stage_label(r.service, info.next) }}”</button>
+    <button class="btn">Move to “{{ stage_label(info.next) }}”</button>
   </form>
-  <div class="tiny muted" style="margin-top:8px">{% if info.next in ('slot_booked', 'dispatched') %}Customer gets a WhatsApp message automatically.{% else %}Saved in the history.{% endif %}</div>
+  <div class="tiny muted" style="margin-top:8px">{% if info.next in ('slot_booked', 'posted') %}Customer gets a WhatsApp message automatically.{% else %}Saved in the history.{% endif %}</div>
   {% endif %}
 
   <details class="more" style="margin-top:8px">
@@ -59,7 +78,7 @@
     <div style="display:flex;flex-direction:column;gap:14px;padding-top:6px">
       <form method="post" action="/requests/{{ r.id }}/stage" class="inline-form">
         <label class="field" style="flex:1 1 160px">Set stage
-          <select name="stage">{% for s in info.allowed %}<option value="{{ s }}" {{ 'selected' if s == r.stage }}>{{ stage_label(r.service, s) }}</option>{% endfor %}</select></label>
+          <select name="stage">{% for s in info.allowed %}<option value="{{ s }}" {{ 'selected' if s == r.stage }}>{{ stage_label(s) }}</option>{% endfor %}</select></label>
         <label class="field" style="flex:1 1 180px">Slot (if slot booked)<input type="datetime-local" name="slot_datetime"></label>
         <label class="field" style="flex:1 1 140px">Place<input name="slot_place" value="{{ r.slot_place or '' }}"></label>
         <label class="field" style="flex:1 1 140px">Tracking (if posted)<input name="tracking_number" value="{{ r.tracking_number or '' }}"></label>

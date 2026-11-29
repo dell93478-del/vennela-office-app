@@ -5,25 +5,24 @@ from datetime import datetime
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import HTMLResponse, Response
-from sqlalchemy import or_
+from sqlalchemy import exists, or_
 from sqlalchemy.orm import Session
 
+from app.db.models import Activity, Call, Contact, ContactCustomer, Customer, Document, Request as Req, RequestParty, WhatsAppMessage
 from app.db.base import get_db
-from app.db.models import Activity, Call, Customer, Document, Request as Req, WhatsAppMessage
-from app.domain import documents, register, services
+from app.domain import activity, documents, register, services
 from app.domain.business import get_biz
-from app.domain.stages import (
-    TERMINAL_STAGES, StageError, allowed_stages, flow_for, has_card, next_stage, stage_label,
-)
-from app.domain.validators import normalize_phone
+from app.domain.stages import StageError, allowed_stages, flow_for, has_card, next_stage, stage_label
+from app.domain.validators import SERVICE_LABELS, normalize_phone
 from app.messaging import service as wa
 from app.messaging import triggers
 from app.timeutil import local_to_utc
 from app.web.auth import CurrentUser, require_login
-from app.web.common import back, referer_path, render, short_when
+from app.web.common import back, referer_path, render
 
 router = APIRouter(tags=["office app"])
 login_required = Depends(require_login)
+ROLE_LABELS = {"applicant": "Applicant", "seller": "Seller", "buyer": "Buyer", "owner": "Owner"}
 
 
 def _req(db: Session, request_id: int) -> Req:
@@ -47,38 +46,49 @@ def customer_list(request: Request, q: str = "", user: CurrentUser = login_requi
         p = normalize_phone(term)
         digits = "".join(ch for ch in term if ch.isdigit())
         compact = term.upper().replace(" ", "").replace("-", "")
-        conds = [Customer.name.ilike(f"%{term}%"), Req.vehicle_number.contains(compact),
-                 Req.application_number.contains(compact)]
+        phone_conds = []
         if p:
-            conds.append(Customer.phone == p)
+            phone_conds.append(Contact.phone == p)
         if len(digits) >= 4:
-            conds.append(Customer.phone.contains(digits))
-        query = query.outerjoin(Req, Req.customer_id == Customer.id).filter(or_(*conds)).distinct()
+            phone_conds.append(Contact.phone.contains(digits))
+        conds = [Customer.name.ilike(f"%{term}%"),
+                 exists().where((Req.customer_id == Customer.id) & or_(Req.vehicle_number.contains(compact),
+                                                                       Req.application_number.contains(compact))),
+                 exists().where((RequestParty.customer_id == Customer.id) & (RequestParty.request_id == Req.id)
+                                & or_(Req.vehicle_number.contains(compact), Req.application_number.contains(compact)))]
+        if phone_conds:
+            conds.append(exists().where((ContactCustomer.customer_id == Customer.id)
+                                        & (ContactCustomer.contact_id == Contact.id) & or_(*phone_conds)))
+        query = query.filter(or_(*conds))
     rows = query.order_by(Customer.updated_at.desc()).limit(200).all()
     if term and len(rows) == 1:
         return back(request, f"/customers/{rows[0].id}")
-    return render(request, "customers.html", user=user, page="customers", customers=rows, q=q)
+    reqs = {c.id: services.requests_for_customer(db, c) for c in rows}
+    return render(request, "customers.html", user=user, page="customers", customers=rows, reqs=reqs, q=q,
+                  is_open=services.is_open)
 
 
 # ---------------------------------------------------------------- detail
 
-def _history(db: Session, c: Customer) -> list[dict]:
-    req_ids = [r.id for r in c.requests] or [-1]
+def _history(db: Session, c: Customer, reqs: list[Req]) -> list[dict]:
+    req_ids = [r.id for r in reqs] or [-1]
+    contact_ids = [lk.contact_id for lk in c.links] or [-1]
+    phones = [lk.contact.phone for lk in c.links] or ["-"]
     items = []
-    calls = db.query(Call).filter(or_(Call.customer_id == c.id, Call.from_phone == c.phone)).all()
-    for call in calls:
+    for call in db.query(Call).filter(Call.contact_id.in_(contact_ids)).all():
         mins = f" · {round((call.duration_s or 0) / 60)} min" if call.duration_s else ""
         items.append({"at": call.started_at or call.created_at, "kind": f"Ravi call{mins}",
                       "text": call.summary or (call.intent or "Call").replace("_", " "), "link": f"/calls?sel={call.id}",
                       "link_text": "Listen" if call.recording_url or call.recording_path else "Open"})
-    msgs = db.query(WhatsAppMessage).filter(or_(WhatsAppMessage.phone == c.phone,
+    msgs = db.query(WhatsAppMessage).filter(or_(WhatsAppMessage.phone.in_(phones),
                                                 WhatsAppMessage.related_request_id.in_(req_ids))).all()
     for m in msgs:
-        if m.direction == "out" and m.phone != c.phone:
+        if m.direction == "out" and m.phone not in phones:
             continue  # owner alerts
         label = {"request_received": "Request received + document list sent", "slot_confirmed": "Slot confirmation sent",
                  "slot_reminder": "Slot reminder sent", "status_update": "Status update sent",
-                 "card_ready": "Card-ready message sent", "callback_promise": "Callback promise sent"}.get(m.template, m.body)
+                 "card_ready": "Card-ready message sent", "callback_promise": "Callback promise sent",
+                 "payment_receipt": "Payment receipt sent", "balance_reminder": "Balance reminder sent"}.get(m.template, m.body)
         items.append({"at": m.created_at, "kind": f"WhatsApp {m.direction}" + (" · failed" if m.status == "failed" else ""),
                       "text": label if m.direction == "out" else (m.body or "Message")})
     acts = (db.query(Activity).filter(or_(Activity.customer_id == c.id, Activity.request_id.in_(req_ids)))
@@ -88,29 +98,26 @@ def _history(db: Session, c: Customer) -> list[dict]:
         text = describe_activity(a)
         if text:
             items.append({"at": a.created_at, "kind": "You" if a.actor in ("owner", "builder") else "System", "text": text})
-    for r in c.requests:
-        if r.stage in TERMINAL_STAGES and r.done_at:
-            items.append({"at": r.done_at, "kind": "Done", "text": f"{SERVICE(r)} · {register.ref(r)}"})
+    for r in reqs:
+        if r.done_at and not services.is_open(r):
+            items.append({"at": r.done_at, "kind": "Done", "text": f"{SERVICE_LABELS.get(r.service)} · {register.ref(r)}"})
     return sorted(items, key=lambda x: x["at"], reverse=True)
 
 
-def SERVICE(r: Req) -> str:
-    from app.domain.validators import SERVICE_LABELS
-    return SERVICE_LABELS.get(r.service, r.service)
-
-
 def describe_activity(a: Activity) -> str | None:
-    d, b = a.after, a.before
+    d = a.after
     if d.get("redacted"):
         return a.action.replace("_", " ").capitalize()
     act = a.action
     if act == "stage_changed":
-        text = f"Moved to “{d.get('stage', '').replace('_', ' ')}”"
+        text = f"Moved to “{stage_label(d.get('stage', ''))}”"
         if d.get("stage") == "slot_booked" and d.get("slot_place"):
             text += f" · slot at {d['slot_place']}"
         if d.get("tracking_number"):
             text += f" · tracking {d['tracking_number']}"
         return text + (f" — {d['note']}" if d.get("note") else "")
+    if act == "request_confirmed":
+        return "Confirmed the request from Ravi"
     if act == "document_status":
         return f"Marked {d.get('label')} as {documents.STATUS_LABELS.get(d.get('status'), d.get('status')).lower()}"
     if act == "document_uploaded":
@@ -119,25 +126,26 @@ def describe_activity(a: Activity) -> str | None:
         return f"Scan of {d.get('label')} deleted (retention period over)"
     if act == "note":
         return f"Note: {d.get('note')}"
-    if act == "payment_added":
-        return f"Payment {register.inr(d.get('amount_inr'))} · {str(d.get('mode', '')).upper() if d.get('mode') == 'upi' else str(d.get('mode', '')).capitalize()}"
+    if act in ("payment_added", "payment_reversal", "payment_adjustment"):
+        kind = {"payment_added": "Payment", "payment_reversal": "Payment reversed", "payment_adjustment": "Adjustment"}[act]
+        return f"{kind} {register.inr(d.get('amount_inr'))}" + (f" — {d.get('note')}" if act != "payment_added" and d.get("note") else "")
     if act == "total_charge_set":
         return f"Charge set to {register.inr(d.get('total_charge_inr'))}"
     if act == "card_received":
         return "Card received at our office"
     if act == "card_handed_over":
         return "Card handed to customer"
+    if act == "handover_exception":
+        return f"Card handed over with {register.inr(d.get('balance_inr'))} due — {d.get('reason')}"
     if act == "handoff_resolved":
         return "Called back"
-    if act == "request_created":
-        return f"New {SERVICE_LABELS_LOWER.get(d.get('service'), 'request')} entered at the office" if a.actor != "ravi" else None
+    if act == "request_created" and a.actor != "ravi":
+        return f"New {SERVICE_LABELS.get(d.get('service'), 'request').lower()} entered at the office"
     if act == "fields_updated":
         return "Details updated"
+    if act == "whatsapp_sent_manual":
+        return f"Sent {str(d.get('template', '')).replace('_', ' ')} on WhatsApp"
     return None
-
-
-from app.domain.validators import SERVICE_LABELS as _SL  # noqa: E402
-SERVICE_LABELS_LOWER = {k: v.lower() for k, v in _SL.items()}
 
 
 @router.get("/customers/{customer_id}", response_class=HTMLResponse)
@@ -145,24 +153,52 @@ def customer_detail(request: Request, customer_id: int, user: CurrentUser = logi
     c = db.get(Customer, customer_id)
     if c is None:
         raise HTTPException(404)
-    calls_count = db.query(Call).filter(or_(Call.customer_id == c.id, Call.from_phone == c.phone)).count()
-    open_reqs = [r for r in c.requests if r.stage not in TERMINAL_STAGES or r.card_status == "at_office"]
+    reqs = services.requests_for_customer(db, c)
+    contact_ids = [lk.contact_id for lk in c.links] or [-1]
+    calls_count = db.query(Call).filter(Call.contact_id.in_(contact_ids)).count()
+    open_reqs = [r for r in reqs if services.is_open(r) or r.card_status == "at_office"]
     stage_info = {}
-    for r in c.requests:
-        flow = flow_for(r.service)
+    for r in reqs:
+        flow = flow_for(db, r.service)
         current = flow.index(r.stage) if r.stage in flow else -1
-        stage_info[r.id] = {"flow": flow, "current": current, "next": next_stage(r.service, r.stage),
-                            "allowed": allowed_stages(r.service)}
-    return render(request, "customer_detail.html", user=user, page="customers", c=c, calls_count=calls_count,
-                  open_reqs=open_reqs, stage_info=stage_info, history=_history(db, c), biz=get_biz(db),
-                  offices=register.offices(db), has_card=has_card, wa_link=_wa_link(c.phone))
+        stage_info[r.id] = {"flow": flow, "current": current, "next": next_stage(db, r.service, r.stage),
+                            "allowed": allowed_stages(db, r.service)}
+    primary = c.primary_contact or (c.contacts[0] if c.links else None)
+    return render(request, "customer_detail.html", user=user, page="customers", c=c, reqs=reqs, calls_count=calls_count,
+                  open_reqs=open_reqs, stage_info=stage_info, history=_history(db, c, reqs), biz=get_biz(db),
+                  offices=register.offices(db), has_card=has_card, primary=primary, ROLE_LABELS=ROLE_LABELS,
+                  wa_link=_wa_link(primary.phone) if primary else None)
 
 
 def _wa_link(phone: str) -> str:
     return "https://wa.me/" + "".join(ch for ch in phone if ch.isdigit())
 
 
+@router.post("/customers/{customer_id}/link")
+def link_phone(request: Request, customer_id: int, phone: str = Form(...), relation: str = Form("family"),
+               name: str = Form(""), user: CurrentUser = login_required, db: Session = Depends(get_db)):
+    c = db.get(Customer, customer_id)
+    p = normalize_phone(phone)
+    if c is None:
+        raise HTTPException(404)
+    if not p:
+        return back(request, f"/customers/{customer_id}", "Enter a valid mobile number.", "warn")
+    contact = services.upsert_contact(db, p, name or None)
+    services.link(db, contact, c, relation)
+    activity.log(db, actor=user.role, who=user.name, action="phone_linked", entity="customer", entity_id=c.id,
+                 customer_id=c.id, contact_id=contact.id, after={"relation": relation})
+    db.commit()
+    return back(request, f"/customers/{customer_id}", "Phone number linked.")
+
+
 # ---------------------------------------------------------------- request actions
+
+@router.post("/requests/{request_id}/confirm")
+def confirm(request: Request, request_id: int, user: CurrentUser = login_required, db: Session = Depends(get_db)):
+    req = _req(db, request_id)
+    services.confirm_request(db, req, actor=user.role, who=user.name)
+    return back(request, referer_path(request, _customer_url(req)), "Request confirmed.")
+
 
 @router.post("/requests/{request_id}/stage")
 def change_stage(request: Request, request_id: int, stage: str = Form(...), slot_datetime: str = Form(""),
@@ -179,8 +215,8 @@ def change_stage(request: Request, request_id: int, stage: str = Form(...), slot
     except StageError as e:
         db.rollback()
         return back(request, _customer_url(req), str(e), "warn")
-    msg = f"Moved to “{stage_label(req.service, stage)}”."
-    if stage in ("slot_booked", "dispatched"):
+    msg = f"Moved to “{stage_label(stage)}”."
+    if stage in ("slot_booked", "posted"):
         msg += " WhatsApp sent to the customer."
     return back(request, _customer_url(req), msg)
 
@@ -188,8 +224,6 @@ def change_stage(request: Request, request_id: int, stage: str = Form(...), slot
 @router.post("/requests/{request_id}/office")
 def set_office(request: Request, request_id: int, office_id: str = Form(""), user: CurrentUser = login_required,
                db: Session = Depends(get_db)):
-    from app.domain import activity
-
     req = _req(db, request_id)
     before = req.rto_office_id
     req.rto_office_id = int(office_id) if office_id.isdigit() else None
@@ -215,9 +249,9 @@ def status_update(request: Request, request_id: int, text: str = Form(...), user
     req = _req(db, request_id)
     if text.strip():
         triggers.on_status_update(db, req, get_biz(db), text.strip())
-        from app.domain import activity
-        activity.log(db, actor=user.role, who=user.name, action="whatsapp_status_update", entity="request",
-                     entity_id=req.id, request_id=req.id, customer_id=req.customer_id, after={"text": text.strip()})
+        activity.log(db, actor=user.role, who=user.name, action="whatsapp_sent_manual", entity="request",
+                     entity_id=req.id, request_id=req.id, customer_id=req.customer_id,
+                     after={"template": "status_update", "text": text.strip()})
         db.commit()
     return back(request, _customer_url(req), "Update sent on WhatsApp.")
 
@@ -290,6 +324,3 @@ def delete_customer(request: Request, customer_id: int, confirm: str = Form(""),
     except services.NotFound:
         raise HTTPException(404)
     return back(request, "/customers", "All personal data for this customer was deleted.")
-
-
-__all__ = ["router", "short_when"]

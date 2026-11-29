@@ -1,0 +1,51 @@
+{# Walk-in entry (doc 09 D16). Needs: offices, services, SERVICE_LABELS, modes, docs_by_service, user, back_to #}
+<details class="card" id="new-entry" {{ 'open' if request.query_params.get('new') }}>
+  <summary style="cursor:pointer;font-weight:700;font-size:18px;min-height:44px;display:flex;align-items:center">+ New entry (walk-in customer)</summary>
+  <form method="post" action="/register/new" class="form-grid" style="margin-top:12px" id="new-entry-form">
+    <input type="hidden" name="back_to" value="{{ back_to }}">
+    <label class="field">Mobile number<input name="phone" inputmode="tel" required autocomplete="off"></label>
+    <label class="field">Name of the person at the counter<input name="contact_name" placeholder="who gave this number"></label>
+    <label class="field">Work is for (customer name)<input name="customer_name" placeholder="leave empty if same person"></label>
+    <label class="field">Their relation to this number
+      <select name="relation"><option value="self">Same person</option><option value="family">Family</option>
+        <option value="friend">Friend</option><option value="dealer">Dealer</option><option value="other">Other</option></select></label>
+    <label class="field">Work<select name="service" id="ne-service">{% for s in services %}<option value="{{ s }}">{{ SERVICE_LABELS[s] }}</option>{% endfor %}</select></label>
+    <label class="field">RTO office<select name="office_id"><option value="">Not set</option>{% for o in offices %}<option value="{{ o.id }}" {{ 'selected' if f is defined and f.office_id == o.id }}>{{ o.name }}</option>{% endfor %}</select></label>
+    <label class="field">Vehicle number<input name="vehicle_number" placeholder="TS07 EK 4521"></label>
+    <label class="field">Application number<input name="application_number"></label>
+    <div class="form-grid ne-rc" style="grid-column:1/-1">
+      <label class="field">Seller name (RC transfer)<input name="seller_name"></label>
+      <label class="field">Buyer name<input name="buyer_name"></label>
+      <label class="field">Buyer mobile<input name="buyer_phone" inputmode="tel"></label>
+    </div>
+    {% if user.is_owner %}
+    <label class="field">Total charge ₹<input name="total_charge" inputmode="numeric"></label>
+    <label class="field">Paid now ₹<input name="first_payment" inputmode="numeric"></label>
+    <label class="field">Paid by<select name="mode">{% for m in modes %}<option value="{{ m }}">{{ 'UPI' if m == 'upi' else m|capitalize }}</option>{% endfor %}</select></label>
+    {% endif %}
+    <fieldset style="grid-column:1/-1;border:1px solid var(--line);border-radius:8px;padding:10px 12px">
+      <legend class="small" style="font-weight:600">Documents received now</legend>
+      {% for s, docs in docs_by_service.items() %}
+      <div class="ne-docs" data-service="{{ s }}" {{ 'hidden' if not loop.first }}>
+        {% for d in docs %}<label class="small" style="display:flex;gap:8px;align-items:center;min-height:36px"><input type="checkbox" name="docs_received" value="{{ d }}" style="width:auto;min-height:auto"> {{ d }}</label>
+        {% else %}<span class="small muted">No document list for this work.</span>{% endfor %}
+      </div>
+      {% endfor %}
+    </fieldset>
+    <label class="field" style="grid-column:1/-1">Note<input name="note"></label>
+    <div><button class="btn">Add entry</button></div>
+  </form>
+  <script>
+  (function () {
+    var sel = document.getElementById('ne-service'), rc = document.querySelector('.ne-rc');
+    function sync() {
+      document.querySelectorAll('.ne-docs').forEach(function (d) {
+        var on = d.dataset.service === sel.value; d.hidden = !on;
+        d.querySelectorAll('input').forEach(function (i) { i.disabled = !on; });
+      });
+      rc.hidden = sel.value !== 'rc_transfer';
+    }
+    sel.addEventListener('change', sync); sync();
+  })();
+  </script>
+</details>

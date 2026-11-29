@@ -6,7 +6,7 @@ from pathlib import Path
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
-from sqlalchemy import func, or_
+from sqlalchemy import case, func, or_
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
@@ -15,8 +15,8 @@ from app.db.models import Activity, Call, Customer, Handoff, Request as Req
 from app.domain import activity, services
 from app.domain.business import get_biz, save_biz
 from app.domain.documents import progress
-from app.domain.stages import TERMINAL_STAGES
-from app.domain.validators import LANGUAGES, normalize_phone
+from app.domain import register as register_mod
+from app.domain.validators import LANGUAGES, SERVICE_LABELS, SERVICES, normalize_phone
 from app.timeutil import local_now, local_to_utc, local_today, utcnow
 from app.web.auth import CurrentUser, require_login, too_many_failures, verify_login
 from app.web.common import back, referer_path, render
@@ -68,20 +68,37 @@ def today(request: Request, q: str = "", user: CurrentUser = login_required, db:
         return RedirectResponse(f"/customers?q={q.strip()}", status_code=303)
     start, tomorrow, after = _day_start_utc(0), _day_start_utc(1), _day_start_utc(2)
     calls_today = db.query(Call).filter(Call.created_at >= start).all()
-    handoffs = (db.query(Handoff).filter_by(status="open")
-                .order_by(Handoff.urgent.desc(), Handoff.created_at.asc()).all())
-    new_reqs = (db.query(Req).filter(Req.stage == "received", Req.created_at >= utcnow() - timedelta(days=14))
+    prio = case((Handoff.priority == "urgent", 0), (Handoff.priority == "normal", 1), else_=2)
+    handoffs = db.query(Handoff).filter_by(status="open").order_by(prio, Handoff.created_at.asc()).all()
+    review = (db.query(Req).filter(Req.review_status == "pending_review").order_by(Req.created_at.desc()).all())
+    new_reqs = (db.query(Req).filter(Req.stage == "received", Req.review_status == "confirmed",
+                                     Req.created_at >= utcnow() - timedelta(days=14))
                 .order_by(Req.created_at.desc()).all())
-    waiting_docs = sum(1 for r in new_reqs if progress(r)[1] and progress(r)[0] < progress(r)[1])
+    waiting_docs = sum(1 for r in review + new_reqs if progress(r)[1] and progress(r)[0] < progress(r)[1])
     slots = (db.query(Req).filter(Req.stage == "slot_booked", Req.slot_datetime >= start, Req.slot_datetime < after)
              .order_by(Req.slot_datetime).all())
     hour = local_now().hour
     greeting = "Good morning" if hour < 12 else "Good afternoon" if hour < 17 else "Good evening"
     return render(request, "today.html", user=user, page="today", calls_today=calls_today, handoffs=handoffs,
-                  urgent_count=sum(1 for h in handoffs if h.urgent), new_reqs=new_reqs, waiting_docs=waiting_docs,
+                  urgent_count=sum(1 for h in handoffs if h.urgent), new_reqs=new_reqs, review=review,
+                  waiting_docs=waiting_docs, offices=register_mod.offices(db), services=SERVICES, SERVICE_LABELS=SERVICE_LABELS,
+                  modes=register_mod.PAYMENT_MODES, docs_by_service=_docs_by_service(db),
                   slots=slots, slots_today=sum(1 for s in slots if s.slot_datetime < tomorrow),
                   slots_tomorrow=sum(1 for s in slots if s.slot_datetime >= tomorrow), tomorrow_start=tomorrow,
                   greeting=greeting, biz=get_biz(db), now=local_now())
+
+
+def _docs_by_service(db: Session) -> dict:
+    from app.domain.stages import documents_live
+
+    return {s: documents_live(db, s) for s in SERVICES}
+
+
+@router.post("/handoffs/{handoff_id}/priority")
+def handoff_priority(request: Request, handoff_id: int, priority: str = Form(...), user: CurrentUser = login_required,
+                     db: Session = Depends(get_db)):
+    services.set_handoff_priority(db, handoff_id, priority, actor=user.role, who=user.name)
+    return back(request, referer_path(request), "Priority changed.")
 
 
 @router.post("/handoffs/{handoff_id}/done")
@@ -169,4 +186,4 @@ def settings_save(request: Request, business_name: str = Form(...), owner_name: 
     return back(request, "/settings", "Settings saved.")
 
 
-__all__ = ["router", "Customer", "func", "or_", "TERMINAL_STAGES"]
+__all__ = ["router", "Customer", "func", "or_"]

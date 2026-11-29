@@ -51,6 +51,13 @@ async def lifespan(app: FastAPI):
         from app.db.migrate import upgrade_to_head
 
         upgrade_to_head()
+    db = new_session()
+    try:
+        from app.domain.stages import ensure_service_types
+
+        ensure_service_types(db)
+    finally:
+        db.close()
     if not settings.voice_tool_secret:
         log.warning("VOICE_TOOL_SECRET is not set: the tool API will reject every call")
     task = None

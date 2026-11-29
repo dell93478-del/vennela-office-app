@@ -11,7 +11,9 @@ from app.db.base import get_db
 from app.db.models import BrainVersion, Notice
 from app.domain import activity, brain
 from app.domain.business import get_biz
-from app.domain.stages import allowed_stages, stage_label
+import json
+
+from app.domain.stages import documents_live, flow_for, service_type, stage_label, validate_stage_list
 from app.domain.validators import SERVICE_LABELS, SERVICES
 from app.timeutil import local_today
 from app.web.auth import CurrentUser, require_login
@@ -27,14 +29,14 @@ def brain_page(request: Request, svc: str = "rc_transfer", user: CurrentUser = l
     draft = brain.get_draft(db)
     versions = db.query(BrainVersion).order_by(BrainVersion.version.desc()).limit(10).all()
     published = request.session.pop("published", None)
-    prompt = brain.build_prompt(db, draft)
+    prompt = brain.build_prompt(db, brain.publishable(db))
     notices = db.query(Notice).order_by(Notice.id.desc()).all()
     return render(request, "brain.html", user=user, page="brain", draft=draft, svc=svc, services=SERVICES,
-                  SERVICE_LABELS=SERVICE_LABELS, current=draft["services"][svc],
-                  stages=[s for s in allowed_stages(svc) if s not in ("cancelled",)], stage_label=stage_label,
+                  SERVICE_LABELS=SERVICE_LABELS, current=draft["services"][svc], docs=documents_live(db, svc),
+                  stages=flow_for(db, svc), stage_label=stage_label,
                   versions=versions, unpublished=brain.has_unpublished_changes(db),
                   greeting_warnings=brain.greeting_warnings(draft["greeting"]),
-                  problems=brain.publish_problems(draft), locked=brain.LOCKED_RULES_SHORT, notices=notices,
+                  problems=brain.publish_problems(brain.publishable(db)), locked=brain.LOCKED_RULES_SHORT, notices=notices,
                   today=local_today(), published=db.get(BrainVersion, published) if published else None,
                   prompt_len=len(prompt), too_long=brain.prompt_too_long(prompt), biz=get_biz(db))
 
@@ -61,21 +63,37 @@ async def save_service(request: Request, svc: str, user: CurrentUser = login_req
     if svc not in SERVICES:
         raise HTTPException(404)
     form = await request.form()
+    url = f"/brain?svc={svc}#services"
+    # Stages + documents: live in service_types (office checklists use them at once; Ravi after "Update Ravi").
+    st = service_type(db, svc)
+    if "stages" in form:
+        labels = [line.strip() for line in str(form.get("stages", "")).splitlines() if line.strip()]
+    else:
+        labels = [stage_label(s) for s in st.stages]
+    codes, problems = validate_stage_list(db, svc, labels)
+    if problems:
+        return back(request, url, "Stages not saved: " + " ".join(problems), "warn")
+    new_docs = [line.strip() for line in str(form.get("documents", "")).splitlines() if line.strip()]
+    before = {"stages": st.stages, "documents": st.documents}
+    st.stages_json, st.documents_json = json.dumps(codes), json.dumps(new_docs, ensure_ascii=False)
+    if before != {"stages": codes, "documents": new_docs}:
+        activity.log(db, actor=user.role, who=user.name, action="service_type_updated", entity="service_type",
+                     before=before, after={"code": svc, "stages": codes, "documents": new_docs})
+    db.commit()
     d = brain.get_draft(db)
     s = d["services"][svc]
-    s["documents"] = [line.strip() for line in str(form.get("documents", "")).splitlines() if line.strip()]
     s["typical_time"] = str(form.get("typical_time", "")).strip()
     s["process"] = str(form.get("process", "")).strip()
     s["confirmed"] = form.get("confirmed") == "on"
     stage_times, stale = {}, {}
-    for stage in allowed_stages(svc):
+    for stage in codes:
         t = str(form.get(f"time_{stage}", "")).strip()
         if t:
             stage_times[stage] = t
         n = str(form.get(f"stale_{stage}", "")).strip()
         if n:
             if not n.isdigit():
-                return back(request, f"/brain?svc={svc}#services", "“Follow up after” must be a number of days.", "warn")
+                return back(request, url, "“Follow up after” must be a number of days.", "warn")
             stale[stage] = int(n)
     s["stage_times"], s["stale_days"] = stage_times, stale
     return _save(request, db, user, d, f"service:{svc}", f"/brain?svc={svc}#services", f"{SERVICE_LABELS[svc]} saved.")
@@ -174,8 +192,9 @@ def restore(request: Request, version_id: int, user: CurrentUser = login_require
     v = db.get(BrainVersion, version_id)
     if v is None:
         raise HTTPException(404)
-    brain.restore(db, v, who=user.name, actor=user.role)
-    return back(request, "/brain", f"Version {v.version} restored as the draft. Press “Update Ravi” to send it.")
+    warnings = brain.restore(db, v, who=user.name, actor=user.role)
+    msg = f"Version {v.version} restored as the draft. Press “Update Ravi” to send it."
+    return back(request, "/brain", msg + (" " + " ".join(warnings) if warnings else ""), "warn" if warnings else "info")
 
 
 __all__ = ["router", "date"]

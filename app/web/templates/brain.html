@@ -56,8 +56,12 @@ English: {{ published.content.greeting.en }}</textarea>
       </div>
       <form method="post" action="/brain/service/{{ svc }}" style="display:flex;flex-direction:column;gap:14px">
         <div class="two">
-          <label class="field">Documents the customer needs <span class="hint" style="font-weight:400">One per line. Order = order on WhatsApp.</span>
-            <textarea name="documents" rows="7">{{ current.documents|join('\n') }}</textarea></label>
+          <div style="display:flex;flex-direction:column;gap:10px">
+          <label class="field">Documents the customer needs <span class="hint" style="font-weight:400">One per line. Order = order on WhatsApp. Used for new requests at once.</span>
+            <textarea name="documents" rows="7">{{ docs|join('\n') }}</textarea></label>
+          <label class="field">Stages of this work <span class="hint" style="font-weight:400">One per line, in order. First must be “Received”. “On hold” and “Cancelled” are always there.</span>
+            <textarea name="stages" rows="{{ stages|length + 1 }}">{% for s in stages %}{{ stage_label(s) }}{{ '\n' if not loop.last }}{% endfor %}</textarea></label>
+          </div>
           <div style="display:flex;flex-direction:column;gap:10px">
             <label class="field">How long it usually takes<input name="typical_time" value="{{ current.typical_time }}" placeholder="e.g. 3 to 4 weeks — leave empty if unsure"></label>
             <label class="field">How Ravi explains the process<textarea name="process" rows="4">{{ current.process }}</textarea></label>

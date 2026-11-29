@@ -5,7 +5,7 @@
   <div><div class="eyebrow">Replaces the notebooks · cards and payments for every RTO office</div><h1>Register</h1></div>
   <div class="inline-form">
     <a class="btn outline" href="/register/export.csv{{ qs() }}">Export CSV</a>
-    <a class="btn" href="#new-entry" onclick="document.getElementById('new-entry').open = true">+ New entry</a>
+    <a class="btn" href="{{ qs(new=1) }}#new-entry">+ New entry</a>
   </div>
 </header>
 
@@ -42,7 +42,7 @@
     {% if f.office_id %}<input type="hidden" name="office" value="{{ f.office_id }}">{% endif %}
     <input type="hidden" name="kind" value="{{ f.kind }}">
     <label class="field" style="flex:1 1 150px">Card
-      <select name="card"><option value="all">Any</option>{% for k, v in CARD_STATUS_LABELS.items() %}<option value="{{ k }}" {{ 'selected' if f.card == k }}>{{ v }}</option>{% endfor %}</select></label>
+      <select name="card"><option value="all">Any</option>{% for k, v in CARD_STATUS_LABELS.items() %}<option value="{{ k }}" {{ 'selected' if f.card == k }}>{{ v }}</option>{% endfor %}<option value="ready" {{ 'selected' if f.card == 'ready' }}>Ready to hand over</option></select></label>
     <label class="field" style="flex:1 1 150px">Payment
       <select name="payment"><option value="all">Any</option>{% for k, v in PAYMENT_STATUS_LABELS.items() %}<option value="{{ k }}" {{ 'selected' if f.payment == k }}>{{ v }}</option>{% endfor %}</select></label>
     <label class="field" style="flex:1 1 140px">Came in from<input type="date" name="date_from" value="{{ f.date_from or '' }}"></label>
@@ -56,10 +56,20 @@
 {% set ps = payment_status(sel) %}
 <section class="card row" aria-label="Entry detail" id="detail" style="gap:24px">
   <div style="flex:1 1 320px;min-width:0">
-    <h2 style="margin:0 0 2px;font-size:19px"><a href="/customers/{{ sel.customer_id }}#req-{{ sel.id }}" style="color:inherit">{{ sel.customer.name or mask(sel.customer.phone) }}</a> · {{ SERVICE_LABELS[sel.service] }}</h2>
-    <div class="small muted" style="margin-bottom:14px">{{ ref(sel) }}{% if sel.office %} · {{ sel.office.name }} RTO{% endif %} · <a href="tel:{{ sel.customer.phone }}">{{ mask(sel.customer.phone) }}</a> · {{ CARD_STATUS_LABELS[sel.card_status] }}</div>
+    <h2 style="margin:0 0 2px;font-size:19px"><a href="/customers/{{ sel.customer_id }}#req-{{ sel.id }}" style="color:inherit">{{ sel.customer.name }}</a> · {{ SERVICE_LABELS[sel.service] }}</h2>
+    <div class="small muted" style="margin-bottom:14px">{{ ref(sel) }}{% if sel.office %} · {{ sel.office.name }} RTO{% endif %} · {% if sel.phone %}<a href="tel:{{ sel.phone }}">{{ mask(sel.phone) }}</a>{% endif %} · {{ CARD_STATUS_LABELS[sel.card_status] }}</div>
     <ol class="events">
-      {% for e in timeline %}<li><span class="date">{{ day_month(e.at) }}</span><span><strong>{{ e.title }}</strong> {{ e.note }}</span></li>{% endfor %}
+      {% for e in timeline %}<li><span class="date">{{ day_month(e.at) }}</span><span><strong>{{ e.title }}</strong> {{ e.note }}
+        {% if e.payment and user.is_owner %}
+          {% if e.payment.kind == 'payment' %}
+          <details style="display:inline-block"><summary class="tiny" style="cursor:pointer;color:var(--teal)">Receipt / reverse</summary>
+            <form method="post" action="/register/{{ sel.id }}/send_receipt{{ qs() }}" class="inline-form" style="margin:6px 0">
+              <input type="hidden" name="payment_id" value="{{ e.payment.id }}"><button class="btn outline small">Send receipt on WhatsApp</button></form>
+            <form method="post" action="/payments/{{ e.payment.id }}/reverse{{ qs() }}" class="inline-form">
+              <input name="note" required placeholder="Why reverse? (required)" style="flex:1 1 160px"><button class="btn outline small">Reverse</button></form>
+          </details>
+          {% endif %}
+        {% endif %}</span></li>{% endfor %}
     </ol>
   </div>
   <div style="flex:1 1 280px;min-width:0;display:flex;flex-direction:column;gap:10px">
@@ -86,6 +96,16 @@
         <button class="btn outline" style="flex:1">Balance paid in full ({{ inr(sel.balance_inr) }})</button>
       </form>
       {% endif %}
+      {% if sel.balance_inr > 0 %}
+      <form method="post" action="/register/{{ sel.id }}/send_reminder{{ qs() }}"><button class="btn outline" style="width:100%">Send balance reminder on WhatsApp</button></form>
+      {% endif %}
+      <details class="more"><summary>Correct a mistake (adjustment)</summary>
+        <form method="post" action="/register/{{ sel.id }}/adjust{{ qs() }}" class="inline-form">
+          <input name="amount" placeholder="₹ (minus for less, e.g. -100)" required style="flex:1 1 120px">
+          <input name="note" placeholder="Why? (required)" required style="flex:2 1 160px">
+          <button class="btn outline small">Record</button>
+        </form>
+        <div class="tiny muted">Payments are never edited or deleted — a correction is a new line in the history.</div></details>
       {% if sel.total_charge_inr %}
       <details class="more"><summary>Change total charge</summary>
         <form method="post" action="/register/{{ sel.id }}/total{{ qs() }}" class="inline-form">
@@ -102,6 +122,14 @@
     {% if on_hold(sel) %}
     <div class="holdbox"><strong>Keep the card.</strong> {{ inr(sel.balance_inr) }} balance must be collected before handing over.</div>
     <button class="btn big" disabled>Hand over card to customer</button>
+    {% if user.is_owner %}
+    <details class="more"><summary>Hand over anyway (owner)</summary>
+      <form method="post" action="/register/{{ sel.id }}/hand_over{{ qs() }}" style="display:flex;flex-direction:column;gap:8px">
+        <label class="field">Why are you handing over with {{ inr(sel.balance_inr) }} due?<input name="reason" required placeholder="e.g. regular customer, will pay Monday"></label>
+        <button class="btn outline">Hand over with balance due</button>
+        <span class="tiny muted">This is recorded in the audit log.</span>
+      </form></details>
+    {% endif %}
     {% elif sel.card_status == 'at_office' %}
     <form method="post" action="/register/{{ sel.id }}/hand_over{{ qs() }}"><button class="btn big" style="width:100%">Hand over card to customer</button></form>
     {% elif sel.card_status == 'handed_over' and sel.balance_inr == 0 %}
@@ -121,7 +149,7 @@
       {% set ps = payment_status(r) %}
       <tr class="{{ 'sel' if sel and sel.id == r.id }} {{ 'hold' if on_hold(r) }}">
         <td class="muted">{{ day_month(r.created_at) }}</td>
-        <td><a class="linkbtn" href="{{ qs(sel=r.id) }}#detail">{{ r.customer.name or mask(r.customer.phone) }}</a></td>
+        <td><a class="linkbtn" href="{{ qs(sel=r.id) }}#detail">{{ r.customer.name }}</a></td>
         <td>{{ SERVICE_LABELS[r.service] }}</td>
         <td class="num">{{ ref(r) }}</td>
         <td>{{ r.office.name if r.office else '—' }}</td>
@@ -136,22 +164,6 @@
   </table>
 </section>
 
-<details class="card" id="new-entry" {{ 'open' if request.query_params.get('new') }}>
-  <summary style="cursor:pointer;font-weight:700;font-size:18px;min-height:44px;display:flex;align-items:center">+ New entry (walk-in customer)</summary>
-  <form method="post" action="/register/new" class="form-grid" style="margin-top:12px">
-    <label class="field">Customer name<input name="name" required></label>
-    <label class="field">Mobile number<input name="phone" inputmode="tel" required></label>
-    <label class="field">Work<select name="service">{% for s in services %}<option value="{{ s }}">{{ SERVICE_LABELS[s] }}</option>{% endfor %}</select></label>
-    <label class="field">RTO office<select name="office_id"><option value="">Not set</option>{% for o in offices %}<option value="{{ o.id }}" {{ 'selected' if f.office_id == o.id }}>{{ o.name }}</option>{% endfor %}</select></label>
-    <label class="field">Vehicle number<input name="vehicle_number" placeholder="TS07 EK 4521"></label>
-    <label class="field">Application number<input name="application_number"></label>
-    {% if user.is_owner %}
-    <label class="field">Total charge ₹<input name="total_charge" inputmode="numeric"></label>
-    <label class="field">Paid now ₹<input name="first_payment" inputmode="numeric"></label>
-    <label class="field">Paid by<select name="mode">{% for m in modes %}<option value="{{ m }}">{{ 'UPI' if m == 'upi' else m|capitalize }}</option>{% endfor %}</select></label>
-    {% endif %}
-    <label class="field" style="grid-column:1/-1">Note<input name="note"></label>
-    <div><button class="btn">Add entry</button></div>
-  </form>
-</details>
+{% set back_to = '/register' %}
+{% include "_new_entry.html" %}
 {% endblock %}

@@ -14,12 +14,13 @@ ACTORS = {"ravi", "owner", "builder", "whatsapp", "system"}
 
 def log(db: Session, *, actor: str, action: str, entity: str, entity_id: int | None = None,
         before: dict | None = None, after: dict | None = None, who: str | None = None,
-        customer_id: int | None = None, request_id: int | None = None, call_id: int | None = None) -> Activity:
+        customer_id: int | None = None, request_id: int | None = None, call_id: int | None = None,
+        contact_id: int | None = None) -> Activity:
     if actor not in ACTORS:
         actor = "system"
     row = Activity(
         actor=actor, actor_name=who, action=action, entity=entity, entity_id=entity_id,
-        customer_id=customer_id, request_id=request_id, call_id=call_id,
+        contact_id=contact_id, customer_id=customer_id, request_id=request_id, call_id=call_id,
         before_json=_dump(before), after_json=_dump(after),
     )
     db.add(row)

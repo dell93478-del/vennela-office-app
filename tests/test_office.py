@@ -168,9 +168,10 @@ def test_brain_publish_blocked_by_placeholder_or_missing_disclosure(db):
 
 
 def test_agent_reads_published_brain_not_draft(agent, db):
-    d = brain.get_draft(db)
-    d["services"]["ll"]["documents"] = ["Draft only document"]
-    brain.save_draft(db, d, actor="owner", who="Ramesh", what="service:ll")
+    import json
+    from app.domain.stages import service_type
+    service_type(db, "ll").documents_json = json.dumps(["Draft only document"])
+    db.commit()
     assert agent.post("/api/agent/get_document_checklist", json={"service": "ll"}).json()["documents"] == ["Photo", "Address proof"]
     brain.publish(db, who="Ramesh", actor="owner", note="docs")
     assert agent.post("/api/agent/get_document_checklist", json={"service": "ll"}).json()["documents"] == ["Draft only document"]
@@ -296,7 +297,7 @@ def test_stage_move_from_customer_page(owner, db):
     when = (local_now() + timedelta(days=3)).strftime("%Y-%m-%dT10:30")
     r = owner.post(f"/requests/{req.id}/stage", data={"stage": "slot_booked", "slot_datetime": when, "slot_place": "Uppal RTA"})
     assert "WhatsApp sent" in r.text
-    r = owner.post(f"/requests/{req.id}/stage", data={"stage": "dispatched"})
+    r = owner.post(f"/requests/{req.id}/stage", data={"stage": "posted"})
     assert "needs the tracking number" in r.text
 
 

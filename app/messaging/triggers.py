@@ -1,11 +1,16 @@
-"""Automatic WhatsApp messages (doc 04 "Triggers")."""
+"""WhatsApp messages (doc 04 "Triggers", doc 09 D18).
+
+Automatic: request received (+ owner alert), slot confirmed, slot reminder, posted (status update),
+card ready (if enabled), callback promise (+ owner alert).
+Only when the owner presses Send: payment receipt, balance reminder (never automatic).
+Customer messages go to the request's contact (the phone), never guessed from a customer."""
 from __future__ import annotations
 
 from datetime import date, datetime, timedelta
 
 from sqlalchemy.orm import Session
 
-from app.db.models import Customer, Handoff, Request, WhatsAppMessage
+from app.db.models import Handoff, Payment, Request, WhatsAppMessage
 from app.domain import brain
 from app.domain.business import Biz, callback_when
 from app.domain.stages import item_label, slot_label
@@ -14,12 +19,15 @@ from app.messaging.service import send_template
 from app.timeutil import fmt_date, fmt_time, local_now, local_to_utc
 
 
-def _lang(customer: Customer | None, biz: Biz) -> str:
-    return (customer.preferred_language if customer else None) or biz.default_language or "te"
+def _lang(req: Request | None, biz: Biz, contact=None) -> str:
+    lang = (contact.preferred_language if contact else None) or (req.language if req else None)
+    return lang or biz.default_language or "te"
 
 
-def _name(customer: Customer | None) -> str:
-    return customer.name if customer and customer.name else "Sir/Madam"
+def _name(req: Request) -> str:
+    if req.contact and req.contact.name:
+        return req.contact.name
+    return req.customer.name if req.customer and req.customer.name else "Sir/Madam"
 
 
 def _docs_text(db: Session, service: str, biz: Biz) -> str:
@@ -37,53 +45,67 @@ def _short_details(req: Request) -> str:
 
 
 def on_request_created(db: Session, req: Request, biz: Biz) -> None:
-    c = req.customer
     service = SERVICE_LABELS.get(req.service, req.service).lower()
-    send_template(db, to=c.phone, template="request_received", language=_lang(c, biz), request_id=req.id,
-                  params=[_name(c), service, _docs_text(db, req.service, biz)])
+    send_template(db, to=req.phone, template="request_received", language=_lang(req, biz), request_id=req.id,
+                  params=[_name(req), service, _docs_text(db, req.service, biz)])
     send_template(db, to=biz.owner_phone, template="owner_new_request", language="en", request_id=req.id,
-                  params=[service, c.name or "-", c.phone, _short_details(req), "Yes" if req.urgent else "No"])
+                  params=[service, req.customer.name or "-", req.phone or "-", _short_details(req),
+                          "Yes" if req.urgent else "No"])
 
 
 def on_slot_booked(db: Session, req: Request, biz: Biz) -> None:
-    c = req.customer
-    send_template(db, to=c.phone, template="slot_confirmed", language=_lang(c, biz), request_id=req.id, params=[
-        _name(c), slot_label(req.service), fmt_date(req.slot_datetime), fmt_time(req.slot_datetime),
+    send_template(db, to=req.phone, template="slot_confirmed", language=_lang(req, biz), request_id=req.id, params=[
+        _name(req), slot_label(req.service), fmt_date(req.slot_datetime), fmt_time(req.slot_datetime),
         req.slot_place, _docs_text(db, req.service, biz),
     ])
 
 
-def on_dispatched(db: Session, req: Request, biz: Biz) -> None:
-    c = req.customer
+def on_posted(db: Session, req: Request, biz: Biz) -> None:
     update = f"sent by speed post on {fmt_date(req.stage_updated_at)}, tracking number {req.tracking_number}"
-    send_template(db, to=c.phone, template="status_update", language=_lang(c, biz), request_id=req.id,
-                  params=[_name(c), item_label(req.service), update])
+    send_template(db, to=req.phone, template="status_update", language=_lang(req, biz), request_id=req.id,
+                  params=[_name(req), item_label(req.service), update])
 
 
 def on_card_ready(db: Session, req: Request, biz: Biz) -> None:
-    c = req.customer
-    send_template(db, to=c.phone, template="card_ready", language=_lang(c, biz), request_id=req.id,
-                  params=[_name(c), item_label(req.service)])
+    send_template(db, to=req.phone, template="card_ready", language=_lang(req, biz), request_id=req.id,
+                  params=[_name(req), item_label(req.service)])
 
 
 def on_status_update(db: Session, req: Request, biz: Biz, update_text: str) -> None:
-    c = req.customer
-    send_template(db, to=c.phone, template="status_update", language=_lang(c, biz), request_id=req.id,
-                  params=[_name(c), SERVICE_LABELS.get(req.service, req.service).lower(), update_text])
+    send_template(db, to=req.phone, template="status_update", language=_lang(req, biz), request_id=req.id,
+                  params=[_name(req), SERVICE_LABELS.get(req.service, req.service).lower(), update_text])
+
+
+def send_payment_receipt(db: Session, req: Request, payment: Payment, biz: Biz) -> WhatsAppMessage:
+    """Owner pressed Send (never automatic)."""
+    from app.domain.register import inr, mode_label
+
+    return send_template(db, to=req.phone, template="payment_receipt", language=_lang(req, biz), request_id=req.id,
+                         params=[_name(req), inr(payment.amount_inr), mode_label(payment.mode), fmt_date(payment.paid_at),
+                                 SERVICE_LABELS.get(req.service, req.service).lower(), inr(req.balance_inr)])
+
+
+def send_balance_reminder(db: Session, req: Request, biz: Biz) -> WhatsAppMessage:
+    """Owner pressed Send (never automatic)."""
+    from app.domain.register import inr
+
+    return send_template(db, to=req.phone, template="balance_reminder", language=_lang(req, biz), request_id=req.id,
+                         params=[_name(req), inr(req.balance_inr), SERVICE_LABELS.get(req.service, req.service).lower()])
 
 
 def on_handoff(db: Session, h: Handoff, biz: Biz, call_id: int | None = None) -> str:
-    c = h.customer
     when = callback_when(biz, local_now())
     summary = h.note or "-"
     if h.request:
         summary = f"[{SERVICE_LABELS.get(h.request.service)} #{h.request.id}, {h.request.stage}] {summary}"
+    contact = h.contact
+    name = (contact.name if contact and contact.name else None) or (h.customer.name if h.customer else None)
     send_template(db, to=biz.owner_phone, template="owner_handoff", language="en", request_id=h.request_id,
-                  call_id=call_id, params=[c.name if c and c.name else "Caller", c.phone if c else "-",
+                  call_id=call_id, params=[name or "Caller", contact.phone if contact else "-",
                                            h.reason, "Yes" if h.urgent else "No", summary[:900]])
-    if c:
-        send_template(db, to=c.phone, template="callback_promise", language=_lang(c, biz), request_id=h.request_id,
-                      call_id=call_id, params=[_name(c), biz.owner_name, when])
+    if contact:
+        send_template(db, to=contact.phone, template="callback_promise", language=_lang(h.request, biz, contact),
+                      request_id=h.request_id, call_id=call_id, params=[name or "Sir/Madam", biz.owner_name, when])
     return when
 
 
@@ -101,8 +123,7 @@ def send_slot_reminders(db: Session, biz: Biz, for_day: date) -> int:
                            WhatsAppMessage.status != "failed").all())
         if any(day_key in m.params for m in already):
             continue
-        c = req.customer
-        send_template(db, to=c.phone, template="slot_reminder", language=_lang(c, biz), request_id=req.id, params=[
+        send_template(db, to=req.phone, template="slot_reminder", language=_lang(req, biz), request_id=req.id, params=[
             slot_label(req.service), day_key, fmt_time(req.slot_datetime), req.slot_place,
         ])
         sent += 1

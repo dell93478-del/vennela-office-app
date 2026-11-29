@@ -1,8 +1,8 @@
-"""Fill an EMPTY database with demo data like the mockup: 3 RTO offices, ~10 customers, requests
+"""Fill an EMPTY database with demo data like the mockup: 3 RTO offices, ~12 customers, requests
 in every stage, payments in every state, calls, callbacks — plus an owner and a builder login.
 
-All phone numbers are fake (+91 90000 000xx). Logins are written to data/demo_logins.txt
-(gitignored), never printed.   Usage:  python scripts/seed_demo.py"""
+All phone numbers are fake (+91 90000 000xx). Logins are written to demo_logins.txt next to the
+database (data/ is gitignored), never printed.   Usage:  python scripts/seed_demo.py"""
 import json
 import secrets
 import sys
@@ -16,10 +16,11 @@ from app.config import get_settings  # noqa: E402
 from app.db.base import new_session  # noqa: E402
 from app.db.migrate import upgrade_to_head  # noqa: E402
 from app.db.models import (  # noqa: E402
-    Call, Customer, Document, Handoff, Payment, Request, RtoOffice, User, WhatsAppMessage,
+    Call, Contact, ContactCustomer, Customer, Handoff, Payment, Request, RequestParty, RtoOffice, User, WhatsAppMessage,
 )
 from app.domain import activity, brain, documents  # noqa: E402
 from app.domain.business import save_biz  # noqa: E402
+from app.domain.stages import ensure_service_types, is_terminal  # noqa: E402
 from app.timeutil import local_now, local_to_utc, utcnow  # noqa: E402
 from app.web.auth import create_user  # noqa: E402
 
@@ -50,7 +51,7 @@ def main() -> None:
     create_user(db, name="Dell", email="dell@vennela.local", password=pw_builder, role="builder")
     url = get_settings().database_url
     db_dir = Path(url.split("sqlite:///", 1)[1]).resolve().parent if url.startswith("sqlite:///") else ROOT / "data"
-    out = db_dir / "demo_logins.txt"  # next to the database (data/ is gitignored)
+    out = db_dir / "demo_logins.txt"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text("Demo logins (local only — do not share)\n"
                    f"owner@vennela.local  {pw_owner}   (role: owner)\n"
@@ -58,13 +59,14 @@ def main() -> None:
     save_biz(db, {"owner_phone": "+919000000099", "owner_name": get_settings().owner_name})
     db.commit()
 
-    # ---------------- offices
+    # ---------------- offices + services
     offices = {}
     for name, code in (("Uppal", "TS08"), ("Kondapur", "TS07"), ("Malakpet", "TS11")):
         o = RtoOffice(name=name, code=code)
         db.add(o)
         offices[name] = o
     db.flush()
+    ensure_service_types(db)
 
     # ---------------- Ravi's Brain v1
     brain.save_draft(db, brain.seed_content(), actor="system", who="seed", what="seed")
@@ -72,18 +74,29 @@ def main() -> None:
 
     n = [0]
 
-    def customer(name, lang):
-        n[0] += 1
-        c = Customer(phone=f"+9190000000{n[0]:02d}", name=name, preferred_language=lang, created_at=ago(120))
+    def customer(name, lang, contact=None, relation="self"):
+        """A person; with a new fake phone unless `contact` (an existing phone) is given."""
+        if contact is None:
+            n[0] += 1
+            contact = Contact(phone=f"+9190000000{n[0]:02d}", name=name, preferred_language=lang, created_at=ago(120))
+            db.add(contact)
+            db.flush()
+        c = Customer(name=name, primary_contact_id=contact.id, created_at=ago(120))
         db.add(c)
         db.flush()
+        db.add(ContactCustomer(contact_id=contact.id, customer_id=c.id, relation=relation))
+        db.flush()
+        db.refresh(c)
         return c
 
     def job(c, service, *, office=None, stage="received", came=10, vehicle=None, app=None, fields=None,
-            card="none", got=None, handed=None, total=None, pays=(), slot=None, tracking=None, docs=0, source="ravi"):
-        r = Request(customer_id=c.id, service=service, stage=stage, vehicle_number=vehicle, application_number=app,
+            card="none", got=None, handed=None, total=None, pays=(), slot=None, tracking=None, docs=0, source="ravi",
+            review=False, buyer=None, seller=None):
+        r = Request(customer_id=c.id, contact_id=c.primary_contact_id, service=service, stage=stage,
+                    vehicle_number=vehicle, application_number=app,
                     rto_office_id=offices[office].id if office else None, card_status=card, total_charge_inr=total,
-                    source=source, created_at=ago(came), stage_updated_at=ago(max(came - 3, 0)))
+                    source=source, created_at=ago(came), stage_updated_at=ago(max(came - 3, 0)),
+                    review_status="pending_review" if review else "confirmed")
         r.fields = fields or {}
         if got is not None:
             r.card_received_at = ago(got)
@@ -94,31 +107,42 @@ def main() -> None:
         r.tracking_number = tracking
         db.add(r)
         db.flush()
-        activity.log(db, actor=source if source != "ravi" else "ravi", action="request_created", entity="request",
+        if service == "rc_transfer":
+            db.add(RequestParty(request_id=r.id, customer_id=(seller or c).id, role="seller"))
+            if buyer is not None:
+                db.add(RequestParty(request_id=r.id, customer_id=buyer.id, role="buyer"))
+        else:
+            role = "owner" if service in ("duplicate_rc", "hypothecation_removal", "rc_address_change") else "applicant"
+            db.add(RequestParty(request_id=r.id, customer_id=c.id, role=role))
+        activity.log(db, actor="ravi" if source == "ravi" else "owner", action="request_created", entity="request",
                      entity_id=r.id, request_id=r.id, customer_id=c.id, after={"service": service})
         if stage != "received":
             a = activity.log(db, actor="owner", who="Owner", action="stage_changed", entity="request", entity_id=r.id,
-                             request_id=r.id, customer_id=c.id, before={"stage": "received"},
+                             request_id=r.id, customer_id=c.id, before={"stage": "received", "card_status": "none"},
                              after={"stage": stage, "card_status": card})
             a.created_at = r.stage_updated_at
         for days, amount, mode in pays:
-            db.add(Payment(request_id=r.id, amount_inr=amount, mode=mode, paid_at=ago(days), recorded_by="Owner"))
+            db.add(Payment(request_id=r.id, kind="payment", amount_inr=amount, mode=mode, paid_at=ago(days), recorded_by="Owner"))
         db.flush()
         db.refresh(r)
         documents.create_checklist(db, r)
         db.flush()
         for i, d in enumerate(r.documents):
             if i < docs:
-                d.status, d.source, d.received_at = ("verified" if i == 0 else "received"), ("whatsapp" if i % 2 == 0 else "office"), ago(max(came - 1, 0))
-        documents.maybe_mark_done(r)
+                d.status = "verified" if i == 0 else "received"
+                d.source = "whatsapp" if i % 2 == 0 else "office"
+                d.received_at = ago(max(came - 1, 0))
+        if is_terminal(db, service, stage) or card == "handed_over":
+            r.done_at = ago(max(came - 5, 0))
+            documents.mark_job_done(r)
         return r
 
     # ---------------- customers + work (like the mockup)
     suresh = customer("Suresh Kumar", "te")
-    r_suresh = job(suresh, "rc_transfer", office="Uppal", came=17, vehicle="TS07EK4521", stage="documents_received",
+    r_suresh = job(suresh, "rc_transfer", office="Uppal", came=17, vehicle="TS07EK4521", stage="documents_in",
                    fields={"vehicle_number": "TS07EK4521", "seller_name": "Suresh Kumar", "buyer_name": "Naveen Goud",
                            "buyer_phone": "+919000000050", "vehicle_type": "motorcycle", "rto_office": "Uppal"},
-                   total=3500, pays=[(17, 2000, "cash")], card="none", docs=3)
+                   total=3500, pays=[(17, 2000, "cash")], card="none", docs=3, buyer=customer("Naveen Goud", "te"))
     job(suresh, "insurance", came=250, vehicle="TS07EK4521", stage="closed",
         fields={"vehicle_number": "TS07EK4521", "vehicle_type": "motorcycle", "new_or_renewal": "renewal"},
         total=900, pays=[(250, 900, "upi")])
@@ -130,25 +154,27 @@ def main() -> None:
     r_venk.stage_updated_at = ago(41)
 
     anil = customer("Anil", "te")
-    job(anil, "ll", office="Uppal", came=24, app="3301/2026", stage="delivered", card="handed_over", got=11, handed=10,
+    job(anil, "ll", office="Uppal", came=24, app="3301/2026", stage="issued", card="handed_over", got=11, handed=10,
         fields={"full_name": "Anil", "vehicle_class": "two_wheeler"}, total=1200, pays=[(24, 1200, "cash")], docs=4)
-    anil_dl = job(anil, "dl", office="Uppal", came=2, app="3301/2026", stage="slot_booked", card="applied",
-                  fields={"full_name": "Anil", "ll_application_number": "3301/2026"}, slot=(at_local(1, 10), "Uppal RTA"),
-                  total=2500, pays=[], docs=5)
+    job(anil, "dl", office="Uppal", came=2, app="3301/2026", stage="slot_booked", card="applied",
+        fields={"full_name": "Anil", "ll_application_number": "3301/2026"}, slot=(at_local(1, 10), "Uppal RTA"),
+        total=2500, pays=[], docs=5)
 
     kavya = customer("Kavya Reddy", "te")
-    job(kavya, "rc_transfer", office="Malakpet", came=40, vehicle="TS08FD2210", stage="dispatched", card="at_office", got=4,
+    job(kavya, "rc_transfer", office="Malakpet", came=40, vehicle="TS08FD2210", stage="posted", card="at_office", got=4,
         tracking="EK123456785IN", fields={"vehicle_number": "TS08FD2210", "seller_name": "R. Prasad", "buyer_name": "Kavya Reddy"},
-        total=3800, pays=[(40, 1500, "cash")], docs=6)
+        total=3800, pays=[(40, 1500, "cash")], docs=6, seller=customer("R. Prasad", "te"), buyer=kavya)
     job(kavya, "ll", office="Uppal", came=3, stage="slot_booked", card="applied",
         fields={"full_name": "Kavya Reddy", "vehicle_class": "two_wheeler"}, slot=(at_local(1, 10, 30), "Uppal RTA"),
         total=1200, pays=[(3, 600, "upi")], docs=4)
 
     ramesh = customer("Ramesh", "hi")
-    job(ramesh, "dl", office="Uppal", came=32, app="4987/2026", stage="dispatched", card="at_office", got=3,
-        fields={"full_name": "Ramesh"}, total=2500, pays=[], docs=5)
-    job(ramesh, "dl", office="Uppal", came=5, app="5120/2026", stage="slot_booked", card="applied",
-        fields={"full_name": "Ramesh (brother)"}, slot=(at_local(0, 11, 30), "Nagole track"), total=2500,
+    job(ramesh, "dl", office="Uppal", came=32, app="4987/2026", stage="posted", card="at_office", got=3,
+        tracking="EK998877665IN", fields={"full_name": "Ramesh"}, total=2500, pays=[], docs=5)
+    # One phone, two customers (doc 09 B7): Ramesh also brings his brother's work.
+    mahesh = customer("Mahesh (Ramesh's brother)", "hi", contact=db.get(Contact, ramesh.primary_contact_id), relation="family")
+    job(mahesh, "dl", office="Uppal", came=5, app="5120/2026", stage="slot_booked", card="applied",
+        fields={"full_name": "Mahesh"}, slot=(at_local(0, 11, 30), "Nagole track"), total=2500,
         pays=[(5, 2500, "cash")], docs=5)
 
     praveen = customer("Praveen Reddy", "te")
@@ -158,25 +184,26 @@ def main() -> None:
         fields={"vehicle_number": "TS10ED0912", "vehicle_type": "car", "new_or_renewal": "renewal"}, docs=2)
 
     lakshmi = customer("Lakshmi Devi", "te")
-    job(lakshmi, "ll", office="Uppal", came=0.2, stage="received",
-        fields={"full_name": "Lakshmi Devi", "vehicle_class": "two_wheeler", "rto_office_or_area": "Uppal",
-                "date_of_birth": "2002-03-14", "preferred_dates": ["any weekday next week"]}, total=1200, pays=[(0.1, 500, "upi")])
+    lak_req = job(lakshmi, "ll", office="Uppal", came=0.2, stage="received", review=True,
+                  fields={"full_name": "Lakshmi Devi", "vehicle_class": "two_wheeler", "rto_office_or_area": "Uppal",
+                          "date_of_birth": "2002-03-14", "preferred_dates": ["any weekday next week"]},
+                  total=1200, pays=[(0.1, 500, "upi")])
 
     imran = customer("Mohd. Imran", "hi")
-    job(imran, "hypothecation_removal", office="Malakpet", came=28, vehicle="TS08HB7781", stage="test_done", card="applied",
+    job(imran, "hypothecation_removal", office="Malakpet", came=28, vehicle="TS08HB7781", stage="applied", card="applied",
         fields={"vehicle_number": "TS08HB7781", "owner_name": "Mohd. Imran", "what_is_needed": "Remove bank loan from RC"},
         total=2200, pays=[(28, 2200, "upi")], docs=5)
-    job(imran, "challan", came=1, vehicle="TS08HB7781", stage="received", fields={"vehicle_number": "TS08HB7781"})
+    job(imran, "challan", came=1, vehicle="TS08HB7781", stage="received", fields={"vehicle_number": "TS08HB7781"}, review=True)
 
     farhana = customer("Farhana", "hi")
     srinivas = customer("Srinivas", "te")
     job(srinivas, "rc_transfer", office="Kondapur", came=9, vehicle="TS07GH3344", stage="on_hold", card="none",
         fields={"vehicle_number": "TS07GH3344", "seller_name": "Srinivas", "buyer_name": "K. Rao"}, total=3500,
-        pays=[(9, 1000, "cash")], docs=2)
+        pays=[(9, 1000, "cash")], docs=2, buyer=customer("K. Rao", "te"))
 
     # ---------------- calls (transcripts from the mockup)
     def call(c, days, hour, mins, intent, outcome, summary, next_step, lines, lang="te", sentiment="calm", req=None):
-        cl = Call(platform="generic_json", platform_call_id=f"demo-{c.id}-{days}-{hour}", customer_id=c.id,
+        cl = Call(platform="generic_json", platform_call_id=f"demo-{c.id}-{days}-{hour}", contact_id=c.primary_contact_id,
                   from_phone=c.phone, started_at=ago(days, hour), ended_at=ago(days, hour) + timedelta(seconds=mins),
                   duration_s=mins, language=lang, intent=intent, outcome=outcome, summary=summary, next_step=next_step,
                   sentiment=sentiment, transcript_json=json.dumps(lines, ensure_ascii=False))
@@ -205,10 +232,9 @@ def main() -> None:
                   sentiment="angry", req=r_venk)
     c_lak = call(lakshmi, 0, 10, 252, "ll", "request_created",
                  "New learner licence request for a two-wheeler. Name, date of birth and preferred dates collected and confirmed.",
-                 "Wait for documents on WhatsApp, then apply.",
+                 "Review the request, then wait for documents on WhatsApp.",
                  [{"speaker": "caller", "text": "నాకు బైక్ లెర్నర్ లైసెన్స్ కావాలి.", "en": "I need a learner licence for a bike."},
                   {"speaker": "ravi", "text": "తప్పకుండా మేడం. మీ పూర్తి పేరు చెప్పగలరా?", "en": "Of course madam. Could you tell me your full name?"}])
-    lak_req = lakshmi.requests[0]
     lak_req.source_call_id = c_lak.id
     c_far = call(farhana, 0, 9, 110, "other", "handoff", "Farhana asked to speak to the owner about an insurance claim.",
                  "Call back when free.",
@@ -220,23 +246,22 @@ def main() -> None:
                  [{"speaker": "caller", "text": "RC transfer కి ఎంత అవుతుంది?", "en": "How much does the RC transfer cost?"},
                   {"speaker": "ravi", "text": "చార్జీల గురించి మా ఓనర్ గారు మీకు కాల్ చేసి చెబుతారు సార్.", "en": "The owner will call you and tell you the charges, sir."}])
 
-    for c, cl, reason, note, urgent in (
-        (venkatesh, c_venk, "status_unknown", "Angry: licence not received after 2 months. Ravi could not find a status update.", True),
-        (farhana, c_far, "asked_for_owner", "Asked for you by name about an insurance claim.", False),
-        (srinivas, c_sri, "needs_owner", "Wants to know the RC transfer fee. Ravi does not quote fees.", False),
+    for c, cl, reason, note, priority in (
+        (venkatesh, c_venk, "status_unknown", "Angry: licence not received after 2 months. Ravi could not find a status update.", "urgent"),
+        (farhana, c_far, "asked_for_owner", "Asked for you by name about an insurance claim.", "normal"),
+        (srinivas, c_sri, "needs_owner", "Wants to know the RC transfer fee. Ravi does not quote fees.", "low"),
     ):
-        h = Handoff(call_id=cl.id, customer_id=c.id, reason=reason, urgent=urgent, note=note, status="open",
-                    created_at=cl.started_at)
+        db.add(Handoff(call_id=cl.id, contact_id=c.primary_contact_id, customer_id=c.id, reason=reason,
+                       priority=priority, note=note, status="open", created_at=cl.started_at))
         cl.handoff = True
-        db.add(h)
 
     db.add(WhatsAppMessage(direction="in", phone=suresh.phone, body="Photo of insurance policy", status="delivered",
                            related_request_id=r_suresh.id, created_at=ago(0, 9)))
     db.add(WhatsAppMessage(direction="out", phone=suresh.phone, template="request_received", status="sent",
                            body="Document checklist sent", related_request_id=r_suresh.id, created_at=ago(17)))
     db.commit()
-    print(f"Demo data added: {db.query(Customer).count()} customers, {db.query(Request).count()} requests, "
-          f"{db.query(Call).count()} calls, 3 offices.")
+    print(f"Demo data added: {db.query(Customer).count()} customers on {db.query(Contact).count()} phones, "
+          f"{db.query(Request).count()} requests, {db.query(Call).count()} calls, 3 offices.")
     print(f"Logins written to {out}")
     db.close()
 

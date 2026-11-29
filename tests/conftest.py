@@ -46,9 +46,13 @@ def fresh_state():
     create_user(db, name="Ramesh", email="owner@test.local", password=OWNER_PW, role="owner")
     create_user(db, name="Dell", email="dell@test.local", password=BUILDER_PW, role="builder")
     # A known Brain for tests: LL documents + DL timelines/thresholds, then publish it.
+    import json
+    from app.domain.stages import ensure_service_types, service_type
+    ensure_service_types(db)
+    service_type(db, "ll").documents_json = json.dumps(["Photo", "Address proof"])
+    db.commit()
     content = brain.seed_content()
-    content["services"]["ll"]["documents"] = ["Photo", "Address proof"]
-    content["services"]["dl"]["stage_times"] = {"test_done": "2 to 3 weeks", "dispatched": "7 to 10 days"}
+    content["services"]["dl"]["stage_times"] = {"test_done": "2 to 3 weeks", "posted": "7 to 10 days"}
     content["services"]["dl"]["stale_days"] = {"approved": 30}
     content["rules"]["stale_default_days"] = 7
     brain.save_draft(db, content, actor="system", who="test", what="seed")
