@@ -33,7 +33,7 @@ def _day_start_utc(days_from_today: int = 0) -> datetime:
 
 @router.get("/login", response_class=HTMLResponse)
 def login_page(request: Request):
-    return render(request, "login.html", nav_status={})
+    return render(request, "login.html", nav_status={}, demo=get_settings().demo_login)
 
 
 @router.post("/login")
@@ -44,6 +44,22 @@ def login(request: Request, email: str = Form(...), password: str = Form(...), d
     u = verify_login(db, email, password.strip(), ip)  # copied passwords often carry a space
     if u is None:
         return back(request, "/login", "Wrong email or password.", "warn")
+    request.session.clear()
+    request.session["uid"] = u.id
+    return back(request, "/today")
+
+
+@router.post("/login/demo")
+def demo_login(request: Request, role: str = Form(...), db: Session = Depends(get_db)):
+    """One-click login for local testing. Only works when DEMO_LOGIN=true in .env."""
+    from app.db.models import User
+
+    host = request.client.host if request.client else ""
+    if not get_settings().demo_login or host not in ("127.0.0.1", "::1", "localhost", "testclient"):
+        raise HTTPException(404)
+    u = db.query(User).filter_by(role=role if role in ("owner", "builder") else "owner").order_by(User.id).first()
+    if u is None:
+        return back(request, "/login", "No demo user yet — run scripts\\seed_demo.py first.", "warn")
     request.session.clear()
     request.session["uid"] = u.id
     return back(request, "/today")

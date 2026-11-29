@@ -40,6 +40,7 @@ class Settings(BaseSettings):
     session_secret: str = ""
     cookie_secure: bool = False  # true in production (HTTPS only)
     session_hours: int = 12      # login expires after this many hours without use
+    demo_login: bool = False     # one-click demo login buttons (local testing only — never in production)
 
     # WhatsApp: console = record in DB/log only, nothing sent
     whatsapp_provider: str = Field(default="console", validation_alias=AliasChoices("WHATSAPP_PROVIDER", "WA_PROVIDER"))

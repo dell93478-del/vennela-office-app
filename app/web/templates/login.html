@@ -10,6 +10,15 @@
       <label class="field">Password <input name="password" type="password" autocomplete="current-password" required></label>
       <button class="btn big">Log in</button>
     </form>
+    {% if demo %}
+    <div style="margin-top:18px;padding-top:14px;border-top:1px solid var(--line)">
+      <div class="small muted" style="margin-bottom:8px">Demo (this computer only)</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <form method="post" action="/login/demo" style="flex:1"><input type="hidden" name="role" value="owner"><button class="btn" style="width:100%">Open as Owner</button></form>
+        <form method="post" action="/login/demo" style="flex:1"><input type="hidden" name="role" value="builder"><button class="btn outline" style="width:100%">Open as Builder</button></form>
+      </div>
+    </div>
+    {% endif %}
   </div>
 </div>
 {% endblock %}
