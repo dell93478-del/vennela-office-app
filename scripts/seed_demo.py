@@ -68,6 +68,8 @@ def main() -> None:
         offices[name] = o
     db.flush()
     ensure_service_types(db)
+    from app.domain.telangana_offices import ensure_telangana_offices
+    ensure_telangana_offices(db)
 
     # ---------------- Ravi's Brain v1
     brain.save_draft(db, brain.seed_content(), actor="system", who="seed", what="seed")

@@ -9,11 +9,25 @@
   </div>
 </header>
 
-<div class="tabs" role="tablist" aria-label="RTO office">
-  <a role="tab" href="{{ qs(office='') }}" class="{{ 'on' if not f.office_id }}" aria-selected="{{ 'true' if not f.office_id else 'false' }}">All offices</a>
-  {% for o in offices %}
-  <a role="tab" href="{{ qs(office=o.id) }}" class="{{ 'on' if f.office_id == o.id }}" aria-selected="{{ 'true' if f.office_id == o.id else 'false' }}">{{ o.name }} RTO</a>
-  {% endfor %}
+<div class="inline-form" style="margin-bottom:12px;align-items:flex-end">
+  <form method="get" class="inline-form" style="flex:1 1 260px" aria-label="RTO office">
+    {% for k, v in base_qs.items() if k not in ('office', 'new') %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+    <label class="field" style="flex:1">RTO office ({{ offices|length }})
+      <select name="office" onchange="this.form.submit()">
+        <option value="">All offices</option>
+        {% for o in offices %}<option value="{{ o.id }}" {{ 'selected' if f.office_id == o.id }}>{{ o.name }}{% if o.code %} · {{ o.code }}{% endif %}</option>{% endfor %}
+      </select></label>
+    <noscript><button class="btn outline">Show</button></noscript>
+  </form>
+  <form method="get" class="inline-form" role="search" style="flex:2 1 300px">
+    {% for k, v in base_qs.items() if k not in ('q', 'new') %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+    <label class="field" style="flex:1">Search the register
+      <input type="search" name="q" value="{{ f.q }}" placeholder="Name, phone, vehicle no., LL/DL/application no."></label>
+    <button class="btn">Search</button>
+    {% if f.q %}<a class="btn outline" href="{{ qs(q='') }}">Clear</a>{% endif %}
+  </form>
+</div>
+<div class="tabs" aria-label="Offices">
   <details>
     <summary>+ Add office</summary>
     <form method="post" action="/offices" class="card inline-form" style="position:absolute;z-index:5;margin-top:6px;max-width:420px">
@@ -24,12 +38,21 @@
   </details>
 </div>
 
-<section class="stats" aria-label="Summary">
-  <div class="stat"><div class="label">Cards at our office</div><div class="value">{{ sum.at_office }}</div><div class="sub">RC {{ sum.at_office_rc }} · Licence {{ sum.at_office_licence }}</div></div>
-  <div class="stat ok"><div class="label">Ready to hand over</div><div class="value">{{ sum.ready }}</div><div class="sub">Fully paid</div></div>
-  <div class="stat warn"><div class="label">Hold: balance due</div><div class="value">{{ sum.hold }}</div><div class="sub">Card at office, not paid</div></div>
-  <div class="stat"><div class="label">Total balance to collect</div><div class="value">{{ inr(sum.balance_total) }}</div><div class="sub">{{ sum.owing_customers }} customer{{ 's' if sum.owing_customers != 1 }}</div></div>
+<section class="stats" aria-label="Summary — tap a box to see those customers">
+  <a class="stat link {{ 'picked' if f.card == 'at_office' }}" href="{{ qs(card='at_office', payment='all', kind='all') }}#list"><div class="label">Cards at our office</div><div class="value">{{ sum.at_office }}</div>
+    <div class="sub"><span onclick="event.preventDefault();location.href='{{ qs(card='at_office', payment='all', kind='rc') }}#list'" class="sublink">RC {{ sum.at_office_rc }}</span> · <span onclick="event.preventDefault();location.href='{{ qs(card='at_office', payment='all', kind='licence') }}#list'" class="sublink">Licence {{ sum.at_office_licence }}</span></div></a>
+  <a class="stat ok link {{ 'picked' if f.card == 'ready' }}" href="{{ qs(card='ready', payment='all', kind='all') }}#list"><div class="label">Ready to hand over</div><div class="value">{{ sum.ready }}</div><div class="sub">Fully paid</div></a>
+  <a class="stat warn link {{ 'picked' if f.card == 'hold' }}" href="{{ qs(card='hold', payment='all', kind='all') }}#list"><div class="label">Hold: balance due</div><div class="value">{{ sum.hold }}</div><div class="sub">Card at office, not paid</div></a>
+  <a class="stat link {{ 'picked' if f.payment == 'owing' }}" href="{{ qs(card='all', payment='owing', kind='all') }}#list"><div class="label">Total balance to collect</div><div class="value">{{ inr(sum.balance_total) }}</div><div class="sub">{{ sum.owing_customers }} customer{{ 's' if sum.owing_customers != 1 }}</div></a>
 </section>
+{% if f.card in ('at_office', 'ready', 'hold') or f.payment == 'owing' or f.q %}
+<div class="flash" style="margin-bottom:10px">Showing:
+  {% if f.q %}search “{{ f.q }}”{% endif %}
+  {% if f.card == 'at_office' %}cards at our office{% elif f.card == 'ready' %}ready to hand over{% elif f.card == 'hold' %}on hold — balance due{% endif %}
+  {% if f.payment == 'owing' %}customers with a balance to collect{% endif %}
+  {% if f.kind != 'all' %} · {{ {'rc': 'RC', 'licence': 'Licence', 'other': 'Other'}[f.kind] }} only{% endif %}
+  · <a href="/register{{ '?office=' ~ f.office_id if f.office_id }}">Show everything</a></div>
+{% endif %}
 
 <div class="seg" role="group" aria-label="Work type">
   {% for k, label in [('all', 'All work'), ('rc', 'RC'), ('licence', 'Licence'), ('other', 'Other')] %}
@@ -145,7 +168,7 @@
 </section>
 {% endif %}
 
-<section class="card table-wrap" style="padding:0">
+<section class="card table-wrap" id="list" style="padding:0">
   <table>
     <thead><tr><th>Came in</th><th>Customer</th><th>Work</th><th>Vehicle / App no.</th><th>Office</th><th>Card</th>
       <th class="right">Total</th><th class="right">Paid</th><th class="right">Balance</th><th>Payment</th></tr></thead>

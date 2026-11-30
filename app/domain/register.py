@@ -236,13 +236,28 @@ class Filters:
     payment: str = "all"      # all | not_paid | part_paid | fully_paid | no_charge
     date_from: date | None = None
     date_to: date | None = None
+    q: str = ""               # name, phone, vehicle no., application / LL / DL no.
+
+
+def _matches(r: Request, term: str) -> bool:
+    t = term.lower()
+    compact = t.replace(" ", "").replace("-", "")
+    digits = "".join(ch for ch in t if ch.isdigit())
+    hay = " ".join(filter(None, [r.customer.name if r.customer else "", r.vehicle_number, r.application_number,
+                                 r.tracking_number, r.fields_json])).lower()
+    if t in hay or (compact and compact in hay.replace(" ", "")):
+        return True
+    if len(digits) >= 4:
+        phones = [r.contact.phone if r.contact else ""] + [lk.contact.phone for lk in (r.customer.links if r.customer else [])]
+        return any(digits[-10:] in (p or "") for p in phones)
+    return False
 
 
 def rows(db: Session, f: Filters) -> list[Request]:
     q = db.query(Request).filter(Request.stage != "cancelled")
     if f.office_id:
         q = q.filter(Request.rto_office_id == f.office_id)
-    if f.card not in ("all", "ready"):
+    if f.card not in ("all", "ready", "hold"):
         q = q.filter(Request.card_status == f.card)
     if f.date_from:
         q = q.filter(Request.created_at >= local_to_utc(datetime.combine(f.date_from, datetime.min.time())))
@@ -251,10 +266,16 @@ def rows(db: Session, f: Filters) -> list[Request]:
     out = q.order_by(Request.created_at.desc()).all()
     if f.card == "ready":
         out = [r for r in out if ready_for_handover(r)]
+    if f.card == "hold":
+        out = [r for r in out if r.card_status == "at_office" and on_hold(r)]
     if f.kind != "all":
         out = [r for r in out if work_kind(r.service) == f.kind]
-    if f.payment != "all":
+    if f.payment == "owing":
+        out = [r for r in out if r.balance_inr > 0]
+    elif f.payment != "all":
         out = [r for r in out if payment_status(r) == f.payment]
+    if f.q.strip():
+        out = [r for r in out if _matches(r, f.q.strip())]
     return out
 
 

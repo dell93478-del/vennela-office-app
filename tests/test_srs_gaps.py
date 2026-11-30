@@ -81,3 +81,30 @@ def test_search_by_ids_opens_full_customer_page(owner, db):
     assert owner.get("/customers", params={"q": "ZZ99"}).status_code == 200  # no match: list page
     page = owner.get(f"/customers/{req.customer_id}").text
     assert "Asked about DL slot" in page and f'src="/recordings/' in page and "DL slot?" in page
+
+
+def test_register_cards_filter_and_search(owner, db):
+    from app.domain import register
+    from tests.test_office import office
+
+    o = office(db)
+    req = make(db, office=o)
+    register.set_total(db, req, 1000, role="owner", who="x") if hasattr(register, "set_total") else None
+    for params in [{"card": "hold"}, {"card": "ready"}, {"card": "at_office", "kind": "rc"}, {"payment": "owing"},
+                   {"q": "Venkat"}, {"q": "4512/2026"}, {"q": "98123 45678"}, {"office": str(o.id), "q": "nobody"}]:
+        assert owner.get("/register", params=params).status_code == 200, params
+    page = owner.get("/register", params={"q": "4512/2026"}).text
+    assert "Venkatesh" in page
+    assert "Venkatesh" not in owner.get("/register", params={"q": "zzzz"}).text.split('id="list"')[1]
+
+
+def test_telangana_offices_added_once(db):
+    from app.db.models import RtoOffice
+    from app.domain.telangana_offices import OFFICES, ensure_telangana_offices
+
+    db.add(RtoOffice(name="Uppal", code="TS08"))
+    db.commit()
+    n = ensure_telangana_offices(db)
+    assert n == len(OFFICES) - 1  # "Rangareddy East (Uppal)" already there as Uppal
+    assert ensure_telangana_offices(db) == 0
+    assert db.query(RtoOffice).filter(RtoOffice.name.like("%Adilabad%")).one().code == "TS01"

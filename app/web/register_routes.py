@@ -22,12 +22,12 @@ router = APIRouter(tags=["office app"])
 login_required = Depends(require_login)
 
 
-def _filters(office: str, kind: str, card: str, payment: str, date_from: str, date_to: str) -> register.Filters:
+def _filters(office: str, kind: str, card: str, payment: str, date_from: str, date_to: str, q: str = "") -> register.Filters:
     return register.Filters(office_id=int(office) if office.isdigit() else None,
                             kind=kind if kind in ("all", "rc", "licence", "other") else "all",
-                            card=card if card in ("all", "none", "applied", "at_office", "handed_over", "ready") else "all",
-                            payment=payment if payment in ("all", "not_paid", "part_paid", "fully_paid", "no_charge") else "all",
-                            date_from=parse_day(date_from), date_to=parse_day(date_to))
+                            card=card if card in ("all", "none", "applied", "at_office", "handed_over", "ready", "hold") else "all",
+                            payment=payment if payment in ("all", "not_paid", "part_paid", "fully_paid", "no_charge", "owing") else "all",
+                            date_from=parse_day(date_from), date_to=parse_day(date_to), q=q.strip()[:100])
 
 
 def _page(request: Request, db: Session, user: CurrentUser, f: register.Filters, sel: int | None,
@@ -48,15 +48,15 @@ def _page(request: Request, db: Session, user: CurrentUser, f: register.Filters,
 
 @router.get("/register", response_class=HTMLResponse)
 def register_page(request: Request, office: str = "", kind: str = "all", card: str = "all", payment: str = "all",
-                  date_from: str = "", date_to: str = "", sel: int | None = None,
+                  date_from: str = "", date_to: str = "", q: str = "", sel: int | None = None,
                   user: CurrentUser = login_required, db: Session = Depends(get_db)):
-    return _page(request, db, user, _filters(office, kind, card, payment, date_from, date_to), sel)
+    return _page(request, db, user, _filters(office, kind, card, payment, date_from, date_to, q), sel)
 
 
 @router.get("/register/export.csv")
 def export(office: str = "", kind: str = "all", card: str = "all", payment: str = "all", date_from: str = "",
-           date_to: str = "", user: CurrentUser = login_required, db: Session = Depends(get_db)):
-    f = _filters(office, kind, card, payment, date_from, date_to)
+           date_to: str = "", q: str = "", user: CurrentUser = login_required, db: Session = Depends(get_db)):
+    f = _filters(office, kind, card, payment, date_from, date_to, q)
     office_name = db.get(RtoOffice, f.office_id).name if f.office_id else "all-offices"
     name = f"register-{office_name.lower().replace(' ', '-')}-{local_today().isoformat()}.csv"
     return Response(register.export_csv(register.rows(db, f)), media_type="text/csv; charset=utf-8",
