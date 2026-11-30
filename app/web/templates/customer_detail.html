@@ -189,6 +189,45 @@
 </div>
 {% endif %}
 
+<section class="card" id="calls">
+  <h2>Calls ({{ calls|length }})</h2>
+  <div class="list">
+    {% for call in calls %}
+    <div class="item" style="flex-direction:column;align-items:stretch;gap:6px">
+      <div class="small"><strong>{{ short_when(call.started_at or call.created_at) }}</strong>
+        {% if call.duration_s %} · {{ duration(call.duration_s) }}{% endif %}
+        {% if call.language %} · {{ LANGUAGE_NAMES.get(call.language, call.language) }}{% endif %}
+        {% if call.intent %} · {{ humanize(call.intent) }}{% endif %}
+        {% if call.outcome %} · {{ humanize(call.outcome) }}{% endif %}
+        · <a href="/calls?sel={{ call.id }}">Open in Calls</a></div>
+      {% if call.summary %}<div style="color:var(--ink-2)">{{ call.summary }}</div>{% endif %}
+      {% if call.next_step %}<div class="small"><strong>Next:</strong> {{ call.next_step }}</div>{% endif %}
+      {% if call.recording_url or call.recording_path %}
+      <audio controls preload="none" src="/recordings/{{ call.id }}" style="width:100%;max-width:420px"></audio>
+      {% else %}<div class="tiny muted">No recording</div>{% endif %}
+      {% if call.transcript %}
+      <details class="more"><summary class="small">Transcript</summary>
+        <div class="small" style="margin-top:6px">{% for l in call.transcript %}<div><strong>{{ l.speaker|capitalize }}:</strong> {{ l.text }}{% if l.en %} <span class="muted">({{ l.en }})</span>{% endif %}</div>{% endfor %}</div>
+      </details>{% endif %}
+    </div>
+    {% else %}<p class="muted small">No calls from this customer's numbers yet.</p>{% endfor %}
+  </div>
+</section>
+
+{% if past_reqs %}
+<section class="card">
+  <h2>Past work ({{ past_reqs|length }})</h2>
+  <div class="list">
+    {% for r in past_reqs %}
+    <div class="item"><div class="grow">
+      <div style="font-weight:600">{{ SERVICE_LABELS.get(r.service, r.service) }}{% if r.vehicle_number %} · {{ r.vehicle_number }}{% endif %}</div>
+      <div class="tiny muted">{% if r.application_number %}App no. {{ r.application_number }} · {% endif %}{{ stage_label(r.stage) }}{% if r.office %} · {{ r.office.name }} RTO{% endif %}{% if r.tracking_number %} · tracking {{ r.tracking_number }}{% endif %}{% if r.done_at %} · done {{ fmt_date(r.done_at) }}{% endif %}</div>
+    </div><a class="btn outline small" href="/register?sel={{ r.id }}">Register</a></div>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+
 <section class="card" style="border-color:var(--orange-line)">
   <h2>Delete this customer's data</h2>
   <p class="small" style="margin-top:0">Removes the customer, their requests, documents, payments, calls and WhatsApp log (DPDP request). The audit log keeps only that a deletion happened. This cannot be undone.</p>

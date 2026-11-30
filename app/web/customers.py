@@ -51,11 +51,13 @@ def customer_list(request: Request, q: str = "", user: CurrentUser = login_requi
             phone_conds.append(Contact.phone == p)
         if len(digits) >= 4:
             phone_conds.append(Contact.phone.contains(digits))
+        # Plate, application / LL / DL / challan number, tracking number — in columns or the request details
+        id_match = or_(Req.vehicle_number.ilike(f"%{compact}%"), Req.application_number.ilike(f"%{compact}%"),
+                       Req.tracking_number.ilike(f"%{compact}%"), Req.fields_json.ilike(f"%{term}%"),
+                       Req.fields_json.ilike(f"%{compact}%"))
         conds = [Customer.name.ilike(f"%{term}%"),
-                 exists().where((Req.customer_id == Customer.id) & or_(Req.vehicle_number.contains(compact),
-                                                                       Req.application_number.contains(compact))),
-                 exists().where((RequestParty.customer_id == Customer.id) & (RequestParty.request_id == Req.id)
-                                & or_(Req.vehicle_number.contains(compact), Req.application_number.contains(compact)))]
+                 exists().where((Req.customer_id == Customer.id) & id_match),
+                 exists().where((RequestParty.customer_id == Customer.id) & (RequestParty.request_id == Req.id) & id_match)]
         if phone_conds:
             conds.append(exists().where((ContactCustomer.customer_id == Customer.id)
                                         & (ContactCustomer.contact_id == Contact.id) & or_(*phone_conds)))
@@ -155,7 +157,8 @@ def customer_detail(request: Request, customer_id: int, user: CurrentUser = logi
         raise HTTPException(404)
     reqs = services.requests_for_customer(db, c)
     contact_ids = [lk.contact_id for lk in c.links] or [-1]
-    calls_count = db.query(Call).filter(Call.contact_id.in_(contact_ids)).count()
+    calls = db.query(Call).filter(Call.contact_id.in_(contact_ids)).order_by(Call.id.desc()).all()
+    calls_count = len(calls)
     open_reqs = [r for r in reqs if services.is_open(r) or r.card_status == "at_office"]
     stage_info = {}
     for r in reqs:
@@ -164,7 +167,9 @@ def customer_detail(request: Request, customer_id: int, user: CurrentUser = logi
         stage_info[r.id] = {"flow": flow, "current": current, "next": next_stage(db, r.service, r.stage),
                             "allowed": allowed_stages(db, r.service)}
     primary = c.primary_contact or (c.contacts[0] if c.links else None)
+    past_reqs = [r for r in reqs if r not in open_reqs]
     return render(request, "customer_detail.html", user=user, page="customers", c=c, reqs=reqs, calls_count=calls_count,
+                  calls=calls, past_reqs=past_reqs,
                   open_reqs=open_reqs, stage_info=stage_info, history=_history(db, c, reqs), biz=get_biz(db),
                   offices=register.offices(db), has_card=has_card, primary=primary, ROLE_LABELS=ROLE_LABELS,
                   wa_link=_wa_link(primary.phone) if primary else None)

@@ -64,3 +64,20 @@ def test_saving_unchanged_customer_logs_nothing(db):
     assert services.update_customer(db, c, name="Venkatesh", language="te", notes="", actor="owner", who="x") is True
     assert services.update_customer(db, c, name="Venkatesh", language="te", notes="", actor="owner", who="x") is False
     assert db.query(Activity).filter_by(action="customer_updated").count() == 1
+
+
+def test_search_by_ids_opens_full_customer_page(owner, db):
+    from app.db.models import Call, Contact
+
+    req = make(db)  # DL with LL application number 4512/2026
+    req.vehicle_number, req.tracking_number = "TS07EK4521", "EM123456789IN"
+    contact = db.query(Contact).filter_by(phone=PHONE).one()
+    db.add(Call(contact_id=contact.id, from_phone=PHONE, summary="Asked about DL slot", duration_s=95,
+                recording_url="https://example.com/rec.mp3", transcript_json='[{"speaker": "caller", "text": "DL slot?"}]'))
+    db.commit()
+    for term in ["Venkat", "4512/2026", "ts07 ek 4521", "EM123456789IN", "98123 45678"]:
+        r = owner.get("/customers", params={"q": term}, follow_redirects=False)
+        assert r.status_code == 303 and r.headers["location"] == f"/customers/{req.customer_id}", term
+    assert owner.get("/customers", params={"q": "ZZ99"}).status_code == 200  # no match: list page
+    page = owner.get(f"/customers/{req.customer_id}").text
+    assert "Asked about DL slot" in page and f'src="/recordings/' in page and "DL slot?" in page
