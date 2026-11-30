@@ -85,6 +85,17 @@ def create_app() -> FastAPI:
     for r in (pages.router, customers.router, register_routes.router, brain_routes.router):
         app.include_router(r)
 
+    from fastapi.exceptions import RequestValidationError
+    from fastapi.exception_handlers import request_validation_exception_handler
+
+    @app.exception_handler(RequestValidationError)
+    async def form_errors(request, exc):
+        if request.url.path.startswith(("/api/", "/webhooks/")) or request.method != "POST":
+            return await request_validation_exception_handler(request, exc)
+        from app.web.common import back, referer_path
+
+        return back(request, referer_path(request), "Please fill in every box correctly and try again.", "warn")
+
     @app.get("/healthz")
     def healthz():
         db = new_session()

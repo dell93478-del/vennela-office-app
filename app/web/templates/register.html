@@ -28,6 +28,31 @@
   </form>
 </div>
 <div class="tabs" aria-label="Offices">
+  {% if current_office %}
+  <details>
+    <summary>Edit {{ current_office.name }}</summary>
+    <form method="post" action="/offices/{{ current_office.id }}" class="card inline-form" style="position:absolute;z-index:5;margin-top:6px;max-width:520px">
+      <input name="name" value="{{ current_office.name }}" required maxlength="100" aria-label="Office name">
+      <input name="code" value="{{ current_office.code or '' }}" placeholder="Code, e.g. TS08" style="max-width:130px" aria-label="Code">
+      <select name="active" style="max-width:150px" aria-label="Status"><option value="on">In use</option><option value="off">Switch off</option></select>
+      <button class="btn">Save</button>
+      <div class="tiny muted" style="flex-basis:100%">Switched-off offices leave the list; their old entries stay in the register.</div>
+    </form>
+  </details>
+  {% endif %}
+  {% if inactive_offices %}
+  <details>
+    <summary>Switched off ({{ inactive_offices|length }})</summary>
+    <div class="card" style="position:absolute;z-index:5;margin-top:6px;max-width:420px;max-height:320px;overflow:auto">
+      {% for o in inactive_offices %}
+      <form method="post" action="/offices/{{ o.id }}" class="inline-form" style="margin-bottom:6px">
+        <input type="hidden" name="name" value="{{ o.name }}"><input type="hidden" name="code" value="{{ o.code or '' }}"><input type="hidden" name="active" value="on">
+        <span style="flex:1">{{ o.name }}{% if o.code %} · {{ o.code }}{% endif %}</span><button class="btn outline small">Switch on</button>
+      </form>
+      {% endfor %}
+    </div>
+  </details>
+  {% endif %}
   <details>
     <summary>+ Add office</summary>
     <form method="post" action="/offices" class="card inline-form" style="position:absolute;z-index:5;margin-top:6px;max-width:420px">

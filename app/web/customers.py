@@ -8,7 +8,7 @@ from fastapi.responses import HTMLResponse, Response
 from sqlalchemy import exists, or_
 from sqlalchemy.orm import Session
 
-from app.db.models import Activity, Call, Contact, ContactCustomer, Customer, Document, Request as Req, RequestParty, WhatsAppMessage
+from app.db.models import RtoOffice, Activity, Call, Contact, ContactCustomer, Customer, Document, Request as Req, RequestParty, WhatsAppMessage
 from app.db.base import get_db
 from app.domain import activity, documents, register, services
 from app.domain.business import get_biz
@@ -18,7 +18,7 @@ from app.messaging import service as wa
 from app.messaging import triggers
 from app.timeutil import local_to_utc
 from app.web.auth import CurrentUser, require_login
-from app.web.common import back, referer_path, render
+from app.web.common import back, referer_path, render, small_int
 
 router = APIRouter(tags=["office app"])
 login_required = Depends(require_login)
@@ -262,7 +262,8 @@ def set_office(request: Request, request_id: int, office_id: str = Form(""), use
                db: Session = Depends(get_db)):
     req = _req(db, request_id)
     before = req.rto_office_id
-    req.rto_office_id = int(office_id) if office_id.isdigit() else None
+    oid = small_int(office_id)
+    req.rto_office_id = oid if oid and db.get(RtoOffice, oid) else None
     activity.log(db, actor=user.role, who=user.name, action="office_set", entity="request", entity_id=req.id,
                  request_id=req.id, customer_id=req.customer_id, before={"rto_office_id": before},
                  after={"rto_office_id": req.rto_office_id})
@@ -297,7 +298,11 @@ def resend(request: Request, message_id: int, user: CurrentUser = login_required
     msg = db.get(WhatsAppMessage, message_id)
     if msg is None or msg.direction != "out" or not msg.template:
         raise HTTPException(404)
-    new = wa.resend(db, msg)
+    try:
+        new = wa.resend(db, msg)
+    except ValueError:
+        db.rollback()
+        return back(request, referer_path(request), "This old message can't be resent. Send a new update instead.", "warn")
     db.commit()
     return back(request, referer_path(request), f"Resent ({new.status}).")
 
@@ -350,7 +355,7 @@ async def upload_document(request: Request, request_id: int, file: UploadFile = 
     data = await file.read(documents.MAX_BYTES + 1)
     try:
         documents.store_file(db, req, data=data, mime=file.content_type or "", filename=file.filename,
-                             source="upload", document_id=int(document_id) if document_id.isdigit() else None,
+                             source="upload", document_id=small_int(document_id),
                              label=label or None, actor=user.role, who=user.name)
     except documents.DocumentError as e:
         db.rollback()

@@ -17,7 +17,7 @@ from app.domain.stages import documents_live, flow_for, service_type, stage_labe
 from app.domain.validators import SERVICE_LABELS, SERVICES
 from app.timeutil import local_today
 from app.web.auth import CurrentUser, require_login
-from app.web.common import back, parse_day, render
+from app.web.common import back, parse_day, render, small_int
 
 router = APIRouter(prefix="/brain", tags=["office app"])
 login_required = Depends(require_login)
@@ -93,7 +93,7 @@ async def save_service(request: Request, svc: str, user: CurrentUser = login_req
             stage_times[stage] = t
         n = str(form.get(f"stale_{stage}", "")).strip()
         if n:
-            if not n.isdigit():
+            if small_int(n, 3651) is None:
                 return back(request, url, "“Follow up after” must be a number of days.", "warn")
             stale[stage] = int(n)
     s["stage_times"], s["stale_days"] = stage_times, stale
@@ -107,7 +107,7 @@ def add_faq(request: Request, q: str = Form(...), a: str = Form(...), index: str
     item = {"q": q.strip(), "a": a.strip()}
     if not item["q"] or not item["a"]:
         return back(request, "/brain#faq", "Write both the question and the answer.", "warn")
-    if index.isdigit() and int(index) < len(d["faq"]):
+    if small_int(index) is not None and int(index) < len(d["faq"]):
         d["faq"][int(index)] = item
     else:
         d["faq"].append(item)
@@ -130,8 +130,8 @@ def save_office(request: Request, address: str = Form(""), timings: str = Form("
     d["office"] = {"address": address.strip(), "timings": timings.strip(), "holidays": holidays.strip()}
     for key, val in (("dl_min_days_after_ll", dl_min_days_after_ll), ("stale_default_days", stale_default_days)):
         val = val.strip()
-        if val and not val.isdigit():
-            return back(request, "/brain#office", "Days must be whole numbers.", "warn")
+        if val and small_int(val, 3651) is None:
+            return back(request, "/brain#office", "Days must be whole numbers (up to 3650).", "warn")
         d["rules"][key] = int(val) if val else None
     return _save(request, db, user, d, "office", "/brain#office", "Office details saved.")
 

@@ -57,7 +57,7 @@ def save_biz(db: Session, values: dict) -> dict:
 def retention_days(db: Session, kind: str) -> int:
     """kind: 'document' | 'recording'. Owner can change these in Settings (doc 09 E)."""
     raw = getattr(get_biz(db), f"{kind}_retention_days", "") or ""
-    return int(raw) if str(raw).isdigit() and int(raw) > 0 else 180
+    return int(raw) if str(raw).isascii() and str(raw).isdigit() and 0 < int(raw) < 100000 else 180
 
 
 def parse_working_hours(text: str) -> tuple[time, time]:

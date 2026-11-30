@@ -108,3 +108,39 @@ def test_telangana_offices_added_once(db):
     assert n == len(OFFICES) - 1  # "Rangareddy East (Uppal)" already there as Uppal
     assert ensure_telangana_offices(db) == 0
     assert db.query(RtoOffice).filter(RtoOffice.name.like("%Adilabad%")).one().code == "TS01"
+
+
+def test_edit_switch_off_and_on_office(owner, db):
+    from app.db.models import RtoOffice
+    from tests.test_office import office
+
+    o = office(db)
+    assert f'action="/offices/{o.id}"' in owner.get("/register", params={"office": o.id}).text
+    owner.post(f"/offices/{o.id}", data={"name": "Uppal Kalan", "code": "ts08", "active": "off"})
+    s = new_session(); x = s.get(RtoOffice, o.id)
+    assert (x.name, x.code, x.active) == ("Uppal Kalan", "TS08", False)
+    assert "Switch on" in owner.get("/register").text
+    owner.post(f"/offices/{o.id}", data={"name": "Uppal Kalan", "code": "TS08", "active": "on"})
+    assert new_session().get(RtoOffice, o.id).active is True
+
+
+def test_missing_form_value_shows_message_not_raw_error(owner, db):
+    req = make(db)
+    r = owner.post(f"/register/{req.id}/payment", data={}, headers={"referer": "http://testserver/register"}, follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"] == "/register"
+    assert "Please fill in every box" in owner.get("/register").text
+    assert owner.post("/api/agent/get_request_status", json={}).status_code in (401, 422)  # API keeps JSON errors
+
+
+def test_resend_old_message_without_params_does_not_crash(owner, db):
+    from app.db.models import WhatsAppMessage
+
+    m = WhatsAppMessage(direction="out", phone=PHONE, template="request_received", params_json="[]", body="x", status="sent")
+    db.add(m); db.commit()
+    r = owner.post(f"/whatsapp/{m.id}/resend", headers={"referer": "http://testserver/today"}, follow_redirects=False)
+    assert r.status_code == 303
+
+
+def test_today_search_escapes_text(owner):
+    r = owner.get("/today", params={"q": "A&B #1 +91"}, follow_redirects=False)
+    assert r.headers["location"] == "/customers?q=A%26B+%231+%2B91"

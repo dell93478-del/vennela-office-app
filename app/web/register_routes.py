@@ -16,14 +16,14 @@ from app.domain.stages import HoldError, PermissionDenied, StageError, documents
 from app.domain.validators import SERVICE_LABELS, SERVICES
 from app.timeutil import local_today
 from app.web.auth import CurrentUser, require_login
-from app.web.common import back, parse_day, render
+from app.web.common import back, parse_day, render, small_int
 
 router = APIRouter(tags=["office app"])
 login_required = Depends(require_login)
 
 
 def _filters(office: str, kind: str, card: str, payment: str, date_from: str, date_to: str, q: str = "") -> register.Filters:
-    return register.Filters(office_id=int(office) if office.isdigit() else None,
+    return register.Filters(office_id=small_int(office),
                             kind=kind if kind in ("all", "rc", "licence", "other") else "all",
                             card=card if card in ("all", "none", "applied", "at_office", "handed_over", "ready", "hold") else "all",
                             payment=payment if payment in ("all", "not_paid", "part_paid", "fully_paid", "no_charge", "owing") else "all",
@@ -38,7 +38,10 @@ def _page(request: Request, db: Session, user: CurrentUser, f: register.Filters,
     base = {k: v for k, v in request.query_params.items() if k != "sel"}
     if error:
         request.session["flash"], request.session["flash_kind"] = error, "warn"
+    inactive = [o for o in register.offices(db, include_inactive=True) if not o.active]
+    current = db.get(RtoOffice, f.office_id) if f.office_id else None
     return render(request, "register.html", user=user, page="register", offices=offices, rows=rows,
+                  inactive_offices=inactive, current_office=current,
                   sum=register.summary(db, f.office_id), f=f, sel=selected,
                   timeline=register.timeline(db, selected) if selected else [], base_qs=base,
                   qs=lambda **kw: "?" + urlencode({**base, **kw}), services=SERVICES, SERVICE_LABELS=SERVICE_LABELS,
@@ -92,11 +95,18 @@ def _act(request: Request, db: Session, user: CurrentUser, request_id: int, fn, 
     return back(request, _back_to(request, req.id), ok)
 
 
-def _amount(text: str) -> int:
-    clean = text.replace(",", "").replace("₹", "").strip()
-    if not clean.isdigit():
-        raise StageError("Enter the amount in whole rupees.")
-    return int(clean)
+MAX_RUPEES = 1_00_00_000  # ₹1 crore — anything bigger is a typing mistake
+
+
+def _amount(text: str, allow_minus: bool = False) -> int:
+    clean = text.replace(",", "").replace("₹", "").replace(" ", "").replace("−", "-").strip()
+    digits = clean[1:] if allow_minus and clean.startswith("-") else clean
+    if not (digits.isascii() and digits.isdigit()):
+        raise StageError("Enter the amount in whole rupees" + (" (use minus for less)." if allow_minus else "."))
+    value = int(clean)
+    if abs(value) > MAX_RUPEES:
+        raise StageError("That amount is too large. Please check it.")
+    return value
 
 
 @router.post("/register/{request_id}/total")
@@ -139,10 +149,7 @@ def hand_over(request: Request, request_id: int, reason: str = Form(""), user: C
 def adjust(request: Request, request_id: int, amount: str = Form(...), note: str = Form(""),
            user: CurrentUser = login_required, db: Session = Depends(get_db)):
     def run(r):
-        clean = amount.replace(",", "").replace("₹", "").replace(" ", "").replace("−", "-")
-        if not clean.lstrip("-").isdigit():
-            raise StageError("Enter the amount in whole rupees (use minus for less).")
-        register.adjust(db, r, int(clean), note=note, role=user.role, who=user.name)
+        register.adjust(db, r, _amount(amount, allow_minus=True), note=note, role=user.role, who=user.name)
     return _act(request, db, user, request_id, run, "Adjustment recorded.")
 
 
@@ -174,7 +181,7 @@ def _manual_send(request, db, user, request_id, fn, ok):
 def send_receipt(request: Request, request_id: int, payment_id: int = Form(...), user: CurrentUser = login_required,
                  db: Session = Depends(get_db)):
     def fn(r):
-        p = db.get(Payment, payment_id)
+        p = db.get(Payment, payment_id) if 0 < payment_id < 2**62 else None
         if p is None or p.request_id != r.id:
             raise StageError("Payment not found.")
         return triggers.send_payment_receipt(db, r, p, get_biz(db))
@@ -199,7 +206,7 @@ async def new_entry(request: Request, user: CurrentUser = login_required, db: Se
         req = register.new_entry(
             db, phone=g("phone"), contact_name=g("contact_name"), customer_name=g("customer_name"),
             relation=g("relation") or "self", service=g("service"),
-            office_id=int(g("office_id")) if g("office_id").isdigit() else None,
+            office_id=small_int(g("office_id")),
             vehicle_number=g("vehicle_number"), application_number=g("application_number"),
             seller_name=g("seller_name"), buyer_name=g("buyer_name"), buyer_phone=g("buyer_phone"),
             total_charge=_amount(g("total_charge")) if g("total_charge").strip() else None,
@@ -225,6 +232,8 @@ def add_office(request: Request, name: str = Form(...), code: str = Form(""), us
 @router.post("/offices/{office_id}")
 def update_office(request: Request, office_id: int, name: str = Form(...), code: str = Form(""),
                   active: str = Form("on"), user: CurrentUser = login_required, db: Session = Depends(get_db)):
+    if active not in ("on", "off"):
+        active = "on"
     o = db.get(RtoOffice, office_id)
     if o is None:
         raise HTTPException(404)

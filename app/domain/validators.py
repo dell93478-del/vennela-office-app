@@ -150,7 +150,7 @@ _SPOKEN = {str(i): w for i, w in enumerate("zero one two three four five six sev
 
 def speak_identifier(value: str) -> str:
     """'AP09XY1234' -> 'A P, zero nine, X Y, one two three four' (for read-back)."""
-    groups = re.findall(r"[A-Z]+|\d+|[^A-Z\d]+", value.upper())
+    groups = re.findall(r"[A-Z]+|\d+|[^A-Z\d]+", value.upper(), flags=re.ASCII)
     out = []
     for g in groups:
         if g.isdigit():

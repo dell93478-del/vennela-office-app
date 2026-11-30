@@ -19,7 +19,7 @@ from app.domain import register as register_mod
 from app.domain.validators import LANGUAGES, SERVICE_LABELS, SERVICES, normalize_phone
 from app.timeutil import local_now, local_to_utc, local_today, utcnow
 from app.web.auth import CurrentUser, require_login, too_many_failures, verify_login
-from app.web.common import back, referer_path, render
+from app.web.common import back, referer_path, render, small_int
 
 router = APIRouter(tags=["office app"])
 login_required = Depends(require_login)
@@ -81,7 +81,9 @@ def root():
 @router.get("/today", response_class=HTMLResponse)
 def today(request: Request, q: str = "", user: CurrentUser = login_required, db: Session = Depends(get_db)):
     if q.strip():
-        return RedirectResponse(f"/customers?q={q.strip()}", status_code=303)
+        from urllib.parse import urlencode
+
+        return RedirectResponse("/customers?" + urlencode({"q": q.strip()}), status_code=303)
     start, tomorrow, after = _day_start_utc(0), _day_start_utc(1), _day_start_utc(2)
     calls_today = db.query(Call).filter(Call.created_at >= start).all()
     prio = case((Handoff.priority == "urgent", 0), (Handoff.priority == "normal", 1), else_=2)
@@ -210,7 +212,7 @@ def settings_save(request: Request, business_name: str = Form(...), owner_name: 
                   card_ready_auto="on" if card_ready_auto == "on" else "off",
                   document_retention_days=document_retention_days.strip(), recording_retention_days=recording_retention_days.strip())
     for k in ("document_retention_days", "recording_retention_days"):
-        if not values[k].isdigit() or not 30 <= int(values[k]) <= 3650:
+        if small_int(values[k]) is None or not 30 <= int(values[k]) <= 3650:
             return back(request, "/settings", "Keep periods must be between 30 and 3650 days.", "warn")
     changed = save_biz(db, values)
     if changed:

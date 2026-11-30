@@ -107,6 +107,14 @@ def referer_path(request: Request, default: str = "/today") -> str:
     return path if u.path.startswith("/") and not u.path.startswith("//") and u.path not in ("/login",) else default
 
 
+def small_int(value: str | None, limit: int = 1_000_000_000) -> int | None:
+    """Plain 0-9 digits only (not ², ٣ or 20-digit numbers) -> int, else None."""
+    v = (value or "").strip()
+    if v.isascii() and v.isdigit() and len(v) <= 10 and int(v) < limit:
+        return int(v)
+    return None
+
+
 def parse_day(value: str | None) -> date | None:
     try:
         return date.fromisoformat(value) if value else None
