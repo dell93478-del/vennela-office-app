@@ -212,3 +212,6 @@ pre.prompt { white-space:pre-wrap; word-break:break-word; font-size:12.5px; back
   .tracker { grid-template-columns:repeat(4, minmax(0, 1fr)); }
   .detail-first { order:-1; }
 }
+
+/* the hidden attribute must win over display:grid/flex set by classes */
+[hidden] { display: none !important; }

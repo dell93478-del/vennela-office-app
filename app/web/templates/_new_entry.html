@@ -11,8 +11,8 @@
         <option value="friend">Friend</option><option value="dealer">Dealer</option><option value="other">Other</option></select></label>
     <label class="field">Work<select name="service" id="ne-service">{% for s in services %}<option value="{{ s }}">{{ SERVICE_LABELS[s] }}</option>{% endfor %}</select></label>
     <label class="field">RTO office<select name="office_id"><option value="">Not set</option>{% for o in offices %}<option value="{{ o.id }}" {{ 'selected' if f is defined and f.office_id == o.id }}>{{ o.name }}</option>{% endfor %}</select></label>
-    <label class="field">Vehicle number<input name="vehicle_number" placeholder="TS07 EK 4521"></label>
-    <label class="field">Application number<input name="application_number"></label>
+    <label class="field" id="ne-vehicle">Vehicle number<input name="vehicle_number" placeholder="TS07 EK 4521"></label>
+    <label class="field"><span id="ne-appno-label">Application number</span><input name="application_number"></label>
     <div class="form-grid ne-rc" style="grid-column:1/-1">
       <label class="field">Seller name (RC transfer)<input name="seller_name"></label>
       <label class="field">Buyer name<input name="buyer_name"></label>
@@ -44,6 +44,12 @@
         d.querySelectorAll('input').forEach(function (i) { i.disabled = !on; });
       });
       rc.hidden = sel.value !== 'rc_transfer';
+      rc.querySelectorAll('input').forEach(function (i) { i.disabled = rc.hidden; });
+      var licence = sel.value === 'll' || sel.value === 'dl';
+      var veh = document.getElementById('ne-vehicle'); veh.hidden = licence;
+      veh.querySelector('input').disabled = licence;
+      document.getElementById('ne-appno-label').textContent =
+        sel.value === 'll' ? 'LL application number' : sel.value === 'dl' ? 'LL number / DL application number' : 'Application number';
     }
     sel.addEventListener('change', sync); sync();
   })();
