@@ -1,6 +1,6 @@
 @echo off
-rem Double-click to start the Vennela office app. Keep this window open while you use it.
-cd /d "%~dp0"
+rem The app runs by itself in the background (Windows task "Vennela Office App").
+rem This just makes sure that task is running and opens the app.
+schtasks /Run /TN "Vennela Office App" >nul 2>&1
+timeout /t 3 >nul
 start "" http://localhost:8000/login
-.venv\Scripts\python.exe -m uvicorn app.main:app --port 8000
-pause
