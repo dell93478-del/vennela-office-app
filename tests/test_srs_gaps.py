@@ -1,0 +1,66 @@
+"""SRS gaps: edit customer, owner-created callbacks, add/remove checklist documents."""
+from app.db.base import new_session
+from app.db.models import Activity, Customer, Document, Handoff
+from app.domain import services
+from tests.test_office import PHONE, make
+
+
+def test_owner_edits_customer(owner, db):
+    req = make(db)
+    cid = req.customer_id
+    r = owner.post(f"/customers/{cid}/edit", data={"name": "Venkatesh Rao", "language": "hi", "notes": "Prefers evening calls"})
+    assert r.status_code == 200
+    s = new_session()
+    c = s.get(Customer, cid)
+    assert c.name == "Venkatesh Rao" and c.notes == "Prefers evening calls" and c.preferred_language == "hi"
+    a = s.query(Activity).filter_by(action="customer_updated", customer_id=cid).one()
+    assert a.before["name"] == "Venkatesh" and a.after["preferred_language"] == "hi"
+    # empty name is refused and nothing changes
+    owner.post(f"/customers/{cid}/edit", data={"name": "  ", "language": "te", "notes": ""})
+    s2 = new_session()
+    assert s2.get(Customer, cid).name == "Venkatesh Rao"
+
+
+def test_owner_adds_callback_from_today_and_customer(owner, db):
+    req = make(db)
+    owner.post("/handoffs/new", data={"phone": "98765 43210", "name": "Suresh", "note": "Asked about fitness", "priority": "urgent"})
+    owner.post(f"/customers/{req.customer_id}/callback", data={"note": "Confirm slot", "priority": "low"})
+    owner.post("/handoffs/new", data={"phone": "123", "note": "bad number"})  # refused
+    s = new_session()
+    hs = s.query(Handoff).order_by(Handoff.id).all()
+    assert [(h.priority, h.reason) for h in hs] == [("urgent", "owner_added"), ("low", "owner_added")]
+    assert hs[1].customer_id == req.customer_id and hs[1].contact.phone == PHONE
+    assert s.query(Activity).filter_by(action="handoff_created").count() == 2
+    page = owner.get("/today").text
+    assert "Asked about fitness" in page and "Confirm slot" in page
+    owner.post(f"/handoffs/{hs[0].id}/done")
+    assert new_session().get(Handoff, hs[0].id).status == "done"
+
+
+def test_add_and_remove_checklist_document(owner, db):
+    req = make(db)
+    before = len(req.documents)
+    owner.post(f"/requests/{req.id}/documents/add", data={"label": "Old DL copy"})
+    owner.post(f"/requests/{req.id}/documents/add", data={"label": "old dl copy"})  # duplicate refused
+    s = new_session()
+    docs = s.query(Document).filter_by(request_id=req.id).all()
+    assert len(docs) == before + 1
+    added = next(d for d in docs if d.label == "Old DL copy")
+    owner.post(f"/documents/{added.id}/remove")
+    assert new_session().get(Document, added.id) is None
+    s = new_session()
+    assert s.query(Activity).filter_by(action="document_unrequired", request_id=req.id).count() == 1
+    # a received document cannot be removed
+    other = s.query(Document).filter_by(request_id=req.id).first()
+    other.status = "received"
+    s.commit()
+    owner.post(f"/documents/{other.id}/remove")
+    assert new_session().get(Document, other.id) is not None
+
+
+def test_saving_unchanged_customer_logs_nothing(db):
+    req = make(db)
+    c = db.get(Customer, req.customer_id)
+    assert services.update_customer(db, c, name="Venkatesh", language="te", notes="", actor="owner", who="x") is True
+    assert services.update_customer(db, c, name="Venkatesh", language="te", notes="", actor="owner", who="x") is False
+    assert db.query(Activity).filter_by(action="customer_updated").count() == 1

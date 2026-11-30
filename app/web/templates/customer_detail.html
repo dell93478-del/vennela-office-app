@@ -9,6 +9,22 @@
       {% for lk in c.links %}<a href="tel:{{ lk.contact.phone }}">{{ mask(lk.contact.phone) }}</a>{% if lk.relation != 'self' %} ({{ lk.relation }}{% if lk.contact.name and lk.contact.name != c.name %}: {{ lk.contact.name }}{% endif %}){% endif %}{% if not loop.last %} · {% endif %}{% else %}No phone linked{% endfor %}
       {% if c.preferred_language %} · Speaks {{ LANGUAGE_NAMES[c.preferred_language] }}{% endif %}
       · {{ reqs|length }} request{{ 's' if reqs|length != 1 }} · {{ calls_count }} call{{ 's' if calls_count != 1 }}</div>
+    {% if c.notes %}<div class="small" style="margin-top:6px;white-space:pre-line">Notes: {{ c.notes }}</div>{% endif %}
+    <details class="more"><summary class="small">Edit name, language, notes</summary>
+      <form method="post" action="/customers/{{ c.id }}/edit" style="display:flex;flex-direction:column;gap:8px;margin-top:8px">
+        <label class="field">Name <input name="name" value="{{ c.name or '' }}" required maxlength="200"></label>
+        <label class="field">Language <select name="language">{% for k, v in LANGUAGE_NAMES.items() %}<option value="{{ k }}" {{ 'selected' if c.preferred_language == k }}>{{ v }}</option>{% endfor %}</select></label>
+        <label class="field">Notes <textarea name="notes" rows="3" maxlength="2000">{{ c.notes or '' }}</textarea></label>
+        <div><button class="btn small">Save</button></div>
+      </form></details>
+    {% if c.phone %}
+    <details class="more"><summary class="small">+ Add a callback</summary>
+      <form method="post" action="/customers/{{ c.id }}/callback" class="inline-form">
+        <input name="note" placeholder="Why call back" required style="flex:1 1 200px">
+        <select name="priority" style="flex:0 1 110px"><option value="normal">Normal</option><option value="urgent">Urgent</option><option value="low">Low</option></select>
+        <button class="btn outline small">Add</button>
+      </form></details>
+    {% endif %}
     <details class="more"><summary class="small">+ Link another phone</summary>
       <form method="post" action="/customers/{{ c.id }}/link" class="inline-form">
         <input name="phone" inputmode="tel" placeholder="Mobile number" required style="flex:1 1 140px">
@@ -144,10 +160,15 @@
         {% if d.status == 'deleted' %}<span class="pill deleted">Scan deleted</span>
         {% else %}
         <form method="post" action="/documents/{{ d.id }}/next"><button class="pill {{ d.status }}" title="Tap to change">{{ DOC_STATUS_LABELS[d.status] }}</button></form>
+        {% if d.status == 'missing' and not d.file_path %}<form method="post" action="/documents/{{ d.id }}/remove" onsubmit="return confirm('Remove this document from the list?')"><button class="btn outline small" title="Not needed for this work" aria-label="Remove {{ d.label }}">&#10005;</button></form>{% endif %}
         {% endif %}
       </div>
       {% else %}<p class="muted small">No document list for this work. Add documents for it in Ravi's Brain, or upload one.</p>{% endfor %}
     </div>
+    <form method="post" action="/requests/{{ r.id }}/documents/add" class="inline-form" style="margin-top:10px">
+      <input name="label" placeholder="Add a document to this list" required maxlength="200" style="flex:1 1 200px">
+      <button class="btn outline small">Add</button>
+    </form>
     <div class="tiny muted" style="margin-top:10px">Scans are deleted automatically 6 months after the work is done.</div>
   </section>
   {% if loop.first %}

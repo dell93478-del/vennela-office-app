@@ -60,6 +60,14 @@
     </div>
     {% else %}<p class="muted">No callbacks waiting. Ravi will add them here.</p>{% endfor %}
   </div>
+  <details class="more" style="margin-top:10px"><summary class="small">+ Add a callback yourself</summary>
+    <form method="post" action="/handoffs/new" class="inline-form" style="margin-top:8px">
+      <input name="phone" inputmode="tel" placeholder="Mobile number" required style="flex:1 1 130px">
+      <input name="name" placeholder="Name (optional)" style="flex:1 1 130px">
+      <input name="note" placeholder="Why call back" required style="flex:2 1 200px">
+      <select name="priority" style="flex:0 1 110px"><option value="normal">Normal</option><option value="urgent">Urgent</option><option value="low">Low</option></select>
+      <button class="btn outline small">Add</button>
+    </form></details>
 </section>
 
 <div class="row">

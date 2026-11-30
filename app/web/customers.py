@@ -191,6 +191,37 @@ def link_phone(request: Request, customer_id: int, phone: str = Form(...), relat
     return back(request, f"/customers/{customer_id}", "Phone number linked.")
 
 
+@router.post("/customers/{customer_id}/edit")
+def edit_customer(request: Request, customer_id: int, name: str = Form(""), language: str = Form(""),
+                  notes: str = Form(""), user: CurrentUser = login_required, db: Session = Depends(get_db)):
+    c = db.get(Customer, customer_id)
+    if c is None:
+        raise HTTPException(404)
+    try:
+        changed = services.update_customer(db, c, name=name, language=language, notes=notes, actor=user.role, who=user.name)
+    except StageError as e:
+        db.rollback()
+        return back(request, f"/customers/{customer_id}", str(e), "warn")
+    return back(request, f"/customers/{customer_id}", "Customer saved." if changed else "Nothing changed.")
+
+
+@router.post("/customers/{customer_id}/callback")
+def customer_callback(request: Request, customer_id: int, note: str = Form(""), priority: str = Form("normal"),
+                      user: CurrentUser = login_required, db: Session = Depends(get_db)):
+    c = db.get(Customer, customer_id)
+    if c is None:
+        raise HTTPException(404)
+    if not c.phone:
+        return back(request, f"/customers/{customer_id}", "This customer has no phone number.", "warn")
+    try:
+        services.create_callback(db, phone=c.phone, name=c.name or "", note=note, priority=priority,
+                                 actor=user.role, who=user.name, customer_id=c.id)
+    except StageError as e:
+        db.rollback()
+        return back(request, f"/customers/{customer_id}", str(e), "warn")
+    return back(request, f"/customers/{customer_id}", "Callback added to Today.")
+
+
 # ---------------------------------------------------------------- request actions
 
 @router.post("/requests/{request_id}/confirm")
@@ -278,6 +309,33 @@ def document_next(request: Request, doc_id: int, user: CurrentUser = login_requi
     except documents.DocumentError as e:
         return back(request, _customer_url(doc.request), str(e), "warn")
     return back(request, _customer_url(doc.request))
+
+
+@router.post("/requests/{request_id}/documents/add")
+def add_document_requirement(request: Request, request_id: int, label: str = Form(""), user: CurrentUser = login_required,
+                             db: Session = Depends(get_db)):
+    req = _req(db, request_id)
+    try:
+        documents.add_requirement(db, req, label, actor=user.role, who=user.name)
+    except documents.DocumentError as e:
+        db.rollback()
+        return back(request, _customer_url(req), str(e), "warn")
+    return back(request, _customer_url(req), "Added to the document list.")
+
+
+@router.post("/documents/{doc_id}/remove")
+def remove_document_requirement(request: Request, doc_id: int, user: CurrentUser = login_required,
+                                db: Session = Depends(get_db)):
+    doc = db.get(Document, doc_id)
+    if doc is None:
+        raise HTTPException(404)
+    url = _customer_url(doc.request)
+    try:
+        documents.remove_requirement(db, doc, actor=user.role, who=user.name)
+    except documents.DocumentError as e:
+        db.rollback()
+        return back(request, url, str(e), "warn")
+    return back(request, url, "Removed from the document list.")
 
 
 @router.post("/requests/{request_id}/documents")

@@ -747,3 +747,51 @@ def record_call(db: Session, rec, event_id: str | None = None) -> dict:
                  after={"intent": call.intent, "outcome": call.outcome, "duration_s": call.duration_s})
     db.commit()
     return {"ok": True, "call_id": call.id, "handoff_created": handoff_created}
+
+
+def update_customer(db: Session, c: Customer, *, name: str, language: str, notes: str, actor: str,
+                    who: str | None) -> bool:
+    """Owner edits a customer's name, preferred language and notes (SRS phase 3). Returns True if anything changed."""
+    from app.domain.validators import LANGUAGES
+
+    contact = c.primary_contact or (c.contacts[0] if c.links else None)
+    before = {"name": c.name, "notes": c.notes, "preferred_language": contact.preferred_language if contact else None}
+    after = {"name": " ".join(name.split())[:200] or None, "notes": notes.strip()[:2000] or None,
+             "preferred_language": language if language in LANGUAGES else before["preferred_language"]}
+    if not after["name"]:
+        raise StageError("Name cannot be empty.")
+    changed = {k: v for k, v in after.items() if v != before[k]}
+    if not changed:
+        return False
+    c.name, c.notes = after["name"], after["notes"]
+    if contact is not None:
+        contact.preferred_language = after["preferred_language"]
+        if not contact.name or contact.name == before["name"]:
+            contact.name = after["name"]
+    activity.log(db, actor=actor, who=who, action="customer_updated", entity="customer", entity_id=c.id,
+                 customer_id=c.id, before={k: before[k] for k in changed}, after=changed)
+    db.commit()
+    return True
+
+
+def create_callback(db: Session, *, phone: str, name: str, note: str, priority: str, actor: str,
+                    who: str | None, customer_id: int | None = None) -> Handoff:
+    """Owner adds a callback by hand (SRS 19: create and resolve callbacks)."""
+    from app.domain.validators import normalize_phone
+
+    p = normalize_phone(phone)
+    if not p:
+        raise StageError("Enter a valid mobile number.")
+    if not note.strip():
+        raise StageError("Write why to call back.")
+    contact = upsert_contact(db, p, name.strip() or None)
+    if customer_id is None and contact.links:
+        customer_id = contact.links[0].customer_id
+    h = Handoff(contact_id=contact.id, customer_id=customer_id, reason="owner_added", note=note.strip()[:1000],
+                priority=priority if priority in PRIORITIES else "normal")
+    db.add(h)
+    db.flush()
+    activity.log(db, actor=actor, who=who, action="handoff_created", entity="handoff", entity_id=h.id,
+                 contact_id=contact.id, customer_id=customer_id, after={"priority": h.priority, "note": h.note})
+    db.commit()
+    return h

@@ -235,3 +235,33 @@ def attach_incoming_media(db: Session, *, phone: str, data: bytes, mime: str, fi
                            status="delivered", related_request_id=req.id))
     db.commit()
     return doc
+
+
+def add_requirement(db: Session, req: Request, label: str, *, actor: str, who: str | None) -> Document:
+    """Owner adds a document to this request's checklist (SRS 5.5)."""
+    label = " ".join(label.split())[:200]
+    if not label:
+        raise DocumentError("Type the document name.")
+    if any(d.label.lower() == label.lower() and d.status != "deleted" for d in req.documents):
+        raise DocumentError(f"“{label}” is already on the list.")
+    doc = Document(request_id=req.id, kind=_slug(label), label=label, status="missing")
+    db.add(doc)
+    req.documents.append(doc)
+    db.flush()
+    activity.log(db, actor=actor, who=who, action="document_required", entity="document", entity_id=doc.id,
+                 request_id=req.id, customer_id=req.customer_id, after={"label": label})
+    db.commit()
+    return doc
+
+
+def remove_requirement(db: Session, doc: Document, *, actor: str, who: str | None) -> None:
+    """Owner removes a document from the checklist. Only while nothing was received for it,
+    so a scan or a received original is never dropped by accident."""
+    if doc.status != "missing" or doc.file_path:
+        raise DocumentError("Only documents not yet received can be removed from the list.")
+    req = doc.request
+    activity.log(db, actor=actor, who=who, action="document_unrequired", entity="document", entity_id=doc.id,
+                 request_id=req.id, customer_id=req.customer_id, before={"label": doc.label, "status": doc.status})
+    req.documents.remove(doc)
+    db.delete(doc)
+    db.commit()

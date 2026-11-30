@@ -110,6 +110,19 @@ def _docs_by_service(db: Session) -> dict:
     return {s: documents_live(db, s) for s in SERVICES}
 
 
+@router.post("/handoffs/new")
+def handoff_new(request: Request, phone: str = Form(""), name: str = Form(""), note: str = Form(""),
+                priority: str = Form("normal"), user: CurrentUser = login_required, db: Session = Depends(get_db)):
+    from app.domain.stages import StageError
+
+    try:
+        services.create_callback(db, phone=phone, name=name, note=note, priority=priority, actor=user.role, who=user.name)
+    except StageError as e:
+        db.rollback()
+        return back(request, "/today", str(e), "warn")
+    return back(request, "/today", "Callback added.")
+
+
 @router.post("/handoffs/{handoff_id}/priority")
 def handoff_priority(request: Request, handoff_id: int, priority: str = Form(...), user: CurrentUser = login_required,
                      db: Session = Depends(get_db)):
