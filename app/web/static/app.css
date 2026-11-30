@@ -215,3 +215,5 @@ pre.prompt { white-space:pre-wrap; word-break:break-word; font-size:12.5px; back
 
 /* the hidden attribute must win over display:grid/flex set by classes */
 [hidden] { display: none !important; }
+.edit-pay > summary::-webkit-details-marker { display: none; }
+.edit-pay[open] > summary { background: var(--teal-soft, #e6f2f1); }

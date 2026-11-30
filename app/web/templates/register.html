@@ -85,6 +85,9 @@
         <input name="amount" inputmode="numeric" placeholder="Total charge ₹" required><button class="btn outline">Set charge</button>
       </form>
       {% endif %}
+      <details class="edit-pay"{{ ' open' if request.query_params.get('edit') }}>
+      <summary class="btn outline" style="width:100%;list-style:none;justify-content:center">&#9998; Edit payments</summary>
+      <div style="display:flex;flex-direction:column;gap:10px;margin-top:10px">
       {% if sel.balance_inr > 0 %}
       <form method="post" action="/register/{{ sel.id }}/payment{{ qs() }}" class="inline-form">
         <input name="amount" inputmode="numeric" placeholder="Amount ₹" required style="flex:1 1 100px">
@@ -112,6 +115,8 @@
           <input name="amount" inputmode="numeric" value="{{ sel.total_charge_inr }}" required><button class="btn outline">Save</button>
         </form></details>
       {% endif %}
+      </div>
+      </details>
     {% else %}
       <div class="small muted">Payments are recorded by the owner. You can view them here.</div>
     {% endif %}
