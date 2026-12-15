@@ -1,7 +1,7 @@
 """Register page: per-office cards, charges, payments, hold rule, CSV export, walk-in entries."""
 from __future__ import annotations
 
-from urllib.parse import urlencode
+from urllib.parse import parse_qsl, urlencode
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, Response
@@ -73,7 +73,7 @@ def _back_to(request: Request, req_id: int) -> str:
     if not path.startswith("/register"):
         return path
     base = path.split("?", 1)
-    params = dict(p.split("=", 1) for p in base[1].split("&") if "=" in p) if len(base) > 1 else {}
+    params = dict(parse_qsl(base[1], keep_blank_values=True)) if len(base) > 1 else {}
     params["sel"] = str(req_id)
     return base[0] + "?" + urlencode(params)
 

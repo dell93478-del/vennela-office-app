@@ -40,6 +40,7 @@ English: {{ published.content.greeting.en }}</textarea>
     <section class="card" id="greeting">
       <h2 style="margin-bottom:4px">Greeting</h2>
       <p class="small muted" style="margin:0 0 12px">The first thing callers hear. Must say Ravi is an AI and the call is recorded.</p>
+      <p class="small muted voice-note" role="status" hidden>Tap Speak to add to a greeting by voice, then check the text and save.</p>
       <form method="post" action="/brain/greeting" style="display:flex;flex-direction:column;gap:10px">
         <label class="field">Telugu (starts here)<textarea name="te" rows="3" lang="te">{{ draft.greeting.te }}</textarea></label>
         <label class="field">Hindi<textarea name="hi" rows="3" lang="hi">{{ draft.greeting.hi }}</textarea></label>
@@ -166,4 +167,5 @@ document.querySelectorAll('[data-copy]').forEach(function (b) {
   });
 });
 </script>
+<script src="/static/mic.js?v={{ static_version() }}"></script>
 {% endblock %}

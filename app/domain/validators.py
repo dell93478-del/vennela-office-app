@@ -229,6 +229,8 @@ def find_sensitive(text: str, identifier: bool = False) -> str | None:
     For identifier fields (vehicle/application/challan numbers) only a checksum-valid Aadhaar
     number counts, so official reference numbers are not rejected by mistake."""
     s = normalize_digits(text)
+    if not identifier and re.search(r"(?<!\d)(?:\d[ .\-]){11,}\d(?!\d)", s):
+        return "aadhaar"
     for m in _CARD_RE.finditer(s):
         digits = re.sub(r"\D", "", m.group(0))
         if not identifier and luhn_valid(digits) and len(digits) != 12:
@@ -285,6 +287,57 @@ def strip_sensitive(fields: dict) -> tuple[dict, list[str]]:
     bad_keys = {p[0].split(".")[0] for p in scan_fields_for_sensitive(fields)}
     clean = {k: v for k, v in fields.items() if k not in bad_keys}
     return clean, sorted(bad_keys)
+
+
+# ---------------------------------------------------------------- redaction (free text we store)
+
+REMOVED = "[removed]"
+_LONG_DIGITS_RE = re.compile(r"(?<![\d+])\d(?:[ .\-]{0,2}\d){11,18}(?!\d)")
+_PAN_ANY_RE = re.compile(r"\b[A-Z]{5}\d{4}[A-Z]\b", re.I)
+_UPI_ID_RE = re.compile(r"[\w.\-]+@(?:ok\w+|ybl|ibl|axl|apl|paytm|upi)\b", re.I)
+_OTP_ANY_RE = re.compile(r"\bo\.?t\.?p\b|ఓటీపీ|ओटीपी", re.I)
+_CODE_RE = re.compile(r"(?<!\d)\d(?:[ \-]?\d){3,7}(?!\d)")
+_ID_KEY_RE = re.compile(r"(id|sid|url|phone|number|from|to|caller|_at|time|stamp|recording)$", re.I)
+
+
+def mentions_otp(text: Any) -> bool:
+    return bool(_OTP_ANY_RE.search(str(text)))
+
+
+def redact_sensitive(text: str | None, otp_context: bool = False) -> str | None:
+    """Mask Aadhaar / card / PAN / UPI values, and short codes on lines about an OTP."""
+    if not text:
+        return text
+
+    def digits(m):
+        d = re.sub(r"\D", "", m.group(0))
+        return m.group(0) if re.fullmatch(r"91[6-9]\d{9}", d) else REMOVED
+
+    lines = []
+    for line in normalize_digits(text).split("\n"):
+        out = _LONG_DIGITS_RE.sub(digits, line)
+        out = _UPI_ID_RE.sub(REMOVED, _PAN_ANY_RE.sub(REMOVED, out))
+        if otp_context or mentions_otp(line):
+            out = _CODE_RE.sub(REMOVED, out)
+        lines.append(out)
+    result = "\n".join(lines)
+    return text if result == normalize_digits(text) else result
+
+
+def redact_payload(value: Any, key: str = "", otp_context: bool = False) -> Any:
+    """redact_sensitive over a whole webhook payload; ids, phones, URLs and times are kept."""
+    if isinstance(value, dict):
+        return {k: REMOVED if sensitive_kind_in_key(str(k)) else redact_payload(v, str(k), otp_context)
+                for k, v in value.items()}
+    if isinstance(value, list):
+        return [redact_payload(v, key, i > 0 and mentions_otp(value[i - 1])) for i, v in enumerate(value)]
+    if _ID_KEY_RE.search(key):
+        return value
+    if isinstance(value, str):
+        return redact_sensitive(value, otp_context)
+    if isinstance(value, int) and 12 <= len(str(abs(value))) <= 19:
+        return REMOVED
+    return value
 
 
 # ---------------------------------------------------------------- dates

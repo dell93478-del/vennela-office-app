@@ -32,7 +32,8 @@ from app.domain.stages import (
 )
 from app.domain.validators import (
     PROTECTED_KEYS, SERVICE_LABELS, SERVICES, describe_missing, mask_phone, normalize_language,
-    normalize_phone, normalize_vehicle_number, parse_date, scan_fields_for_sensitive, speak_identifier,
+    normalize_phone, normalize_vehicle_number, parse_date, redact_payload, redact_sensitive,
+    scan_fields_for_sensitive, speak_identifier,
     strip_sensitive, validate_request_fields,
 )
 from app.messaging import triggers
@@ -487,6 +488,9 @@ def handoff_to_owner(db: Session, *, phone: str | None, reason: str, urgent: boo
         priority = "urgent"
     if req and req.stage == "slot_booked" and req.slot_datetime and req.slot_datetime - utcnow() < timedelta(hours=48):
         priority = "urgent"
+    if scan_fields_for_sensitive({"reason": reason}):
+        reason = "sensitive_data_removed"
+    reason = reason.strip()[:50] or "other"  # column is String(50)
     if note and scan_fields_for_sensitive({"note": note}):
         note = "[removed: caller tried to share sensitive data]"
     call = get_or_create_call(db, call_id, p)
@@ -721,11 +725,13 @@ def record_call(db: Session, rec, event_id: str | None = None) -> dict:
     call.language = normalize_language(rec.language) or call.language
     for attr in ("intent", "outcome", "summary", "next_step", "sentiment", "recording_url"):
         val = getattr(rec, attr)
+        if val and attr != "recording_url" and isinstance(val, str):
+            val = redact_sensitive(val)
         if val:
             setattr(call, attr, val)
     if rec.transcript:
-        call.transcript_json = json.dumps(rec.transcript, ensure_ascii=False)
-    call.raw_payload_json = json.dumps(rec.raw, ensure_ascii=False, default=str)
+        call.transcript_json = json.dumps(redact_payload(rec.transcript), ensure_ascii=False)
+    call.raw_payload_json = json.dumps(redact_payload(rec.raw), ensure_ascii=False, default=str)
     db.flush()
 
     # Doc 04: a new need that was not captured as a request → hand off so nothing is lost.
